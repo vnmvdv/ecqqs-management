@@ -1419,7 +1419,7 @@
         </div>
       </button>
       <button class="btn secondary" id="logout-btn">Изход</button>
-      <div class="version">v0.43 — неподвижно меню</div>
+      <div class="version">v0.44 — проверка и поправки</div>
     </div>
   </aside>
 
@@ -2384,7 +2384,8 @@ document.querySelectorAll('dialog.sheet').forEach((d) => {
   if (form) {
     d.addEventListener('input', () => { d.dataset.dirty = '1'; });
     d.addEventListener('change', () => { d.dataset.dirty = '1'; });
-    d.addEventListener('submit', () => { d.dataset.dirty = ''; }, true);
+    // saved successfully = the form was replaced or the window closed; a failed save keeps the warning
+    d.addEventListener('submit', (e) => { const form = e.target; setTimeout(() => { if (!form.isConnected) d.dataset.dirty = ''; }, 2500); }, true);
     d.addEventListener('close', () => { d.dataset.dirty = ''; });
     d.addEventListener('cancel', (e) => { e.preventDefault(); closeSafely(d); });   // Esc
   }
@@ -2682,8 +2683,17 @@ function waitFor(cond, ms = 8000) {
   return new Promise((res, rej) => { const t0 = Date.now(); (function tick() { if (cond()) return res(); if (Date.now() - t0 > ms) return rej(new Error('timeout')); setTimeout(tick, 50); })(); });
 }
 
+// names + roles of all active staff (works for every staff role; no contact details)
+let staffDir = null;
+async function loadStaffDir(force = false) {
+  if (staffDir && !force) return staffDir;
+  const { data } = await supabase.rpc('staff_directory');
+  staffDir = Object.fromEntries((data || []).map((p) => [p.id, p]));
+  return staffDir;
+}
+const dirName = (id) => { const p = staffDir?.[id]; return p ? (fullName(p) || '—') + (p.is_dev ? ' (тест)' : '') : null; };
 async function loadCalPeople() {
-  if (!canManageCal()) { calPeople = []; calPeopleById = {}; return; }
+  if (!canManageCal()) { calPeople = []; calPeopleById = {}; await loadStaffDir(); return; }
   const { data } = await supabase.from('profiles').select('id,email,fname,lname,role,status,is_dev')
     .in('role', ['owner', 'manager', 'cleaner', 'accountant']).neq('status', 'disabled');
   const order = { cleaner: 0, manager: 1, owner: 2, accountant: 3 };
@@ -2697,7 +2707,7 @@ async function loadCalPeople() {
 
 function personName(id) {
   if (id === currentUserId) return 'Вие';
-  const p = calPeopleById[id]; return p ? (fullName(p) || p.email) + (p.is_dev ? ' (тест)' : '') : 'Служител';
+  const p = calPeopleById[id]; return p ? (fullName(p) || p.email) + (p.is_dev ? ' (тест)' : '') : (dirName(id) || 'Служител');
 }
 
 function rowToEvent(r) {
@@ -4316,7 +4326,7 @@ async function fetchFinData() {
       supabase.from('properties').select('id,client_id,name,kind,price,price_model,schedule,status'),
       supabase.from('clients').select('id,name'),
       supabase.from('staff_details').select('id,hourly_rate'),
-      supabase.from('profiles').select('id,fname,lname,email'),
+      loadStaffDir(true).then((d) => ({ data: Object.values(d) })),
       supabase.from('client_payments').select('client_id,amount,paid_on'),
       supabase.from('staff_payments').select('user_id,amount,paid_on'),
       supabase.from('expenses').select('*').order('spent_on', { ascending: false }),
@@ -4944,11 +4954,11 @@ async function reportCalendar(ym) {
   await waitFor(() => window.rrule);
   const [{ data: evs, error }, { data: profs }, { data: props }] = await Promise.all([
     supabase.from('events').select('id,title,location,description,start_at,end_at,all_day,recurrence,exdates,property_id,event_assignees(user_id)'),
-    supabase.from('profiles').select('id,fname,lname,email'),
+    loadStaffDir(true).then((d) => ({ data: Object.values(d) })),
     supabase.from('properties').select('id,name,address,neighbourhood,city,client_id'),
   ]);
   if (error) throw error;
-  const names = Object.fromEntries((profs || []).map((p) => [p.id, fullName(p) || p.email]));
+  const names = Object.fromEntries((profs || []).map((p) => [p.id, fullName(p) || '—']));
   const pmap = Object.fromEntries((props || []).map((p) => [p.id, p]));
   const blocks = expandEvents((evs || []).map((r) => ({ ...r, all_day: false, _ad: r.all_day })), me2)
     .filter((b) => b.s < me2 && b.e > ms).sort((a, b) => a.s - b.s);
@@ -5418,7 +5428,7 @@ function mountStaffFile(root, p, perms) {
     } else {
       const mid = p.d?.manager_id;
       let mgr = staff.find((x) => x.id === mid);
-      if (!mgr && mid) { const { data } = await supabase.from('profiles').select('id,fname,lname,email,role').eq('id', mid).maybeSingle(); mgr = data; }
+      if (!mgr && mid) { const d = await loadStaffDir(); mgr = d[mid] || null; }
       box.innerHTML = mgr ? `<div class="mini"><span class="avatar">${esc(initials(mgr))}</span><span>${esc(fullName(mgr) || mgr.email)}<small>${esc(ROLE_LABELS[mgr.role])}</small></span></div>` : '<div class="empty sm">Няма назначен мениджър.</div>';
     }
     const sel = q('.sf-set select[name="manager"]');
