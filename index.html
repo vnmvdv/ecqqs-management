@@ -624,7 +624,9 @@
   dialog.sheet.wide { width: min(640px, calc(100vw - 32px)); }
   @media (max-width: 560px) { dialog.sheet.wide { width: 100vw; max-width: 100vw; } }
   .sf-page { padding: var(--gutter); }
-  .sf-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 0 0 16px; }
+  .sf-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 0 0 16px; }
+  .sf-tabs.many { grid-template-columns: repeat(var(--n), minmax(0, 1fr)); }
+  @media (max-width: 560px) { .sf-tabs.many { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   .sf-tab { min-height: 40px; padding: 0 6px; font-size: 12.5px; font-weight: 600; cursor: pointer; line-height: 1.15;
     background: var(--card); color: var(--ink); border: 1.5px solid var(--rule); border-radius: var(--radius); }
   .sf-tab.active { border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--card)); }
@@ -3608,7 +3610,7 @@ function renderClientFile(root, c, manage, tab = 'sum') {
       <a class="sq-btn ${c.contact_email ? '' : 'off'}" href="${c.contact_email ? 'mailto:' + esc(c.contact_email) : '#'}" title="Имейл" aria-label="Имейл"><span class="emo">${ic('mail')}</span></a>
       ${isOwner() ? `<button type="button" class="sq-btn sq-del" data-act="del-client" title="Изтрий клиента" aria-label="Изтрий клиента"><span class="emo">${ic('trash')}</span></button>` : ''}
     </div>
-    <div class="sf-tabs" style="grid-template-columns:repeat(${tabs.length},1fr)" role="tablist">${tabs.map(([k, l]) => `<button type="button" role="tab" class="sf-tab${k === tab ? ' active' : ''}" data-tab="${k}">${l}</button>`).join('')}</div>
+    <div class="sf-tabs many" style="--n:${tabs.length}" role="tablist">${tabs.map(([k, l]) => `<button type="button" role="tab" class="sf-tab${k === tab ? ' active' : ''}" data-tab="${k}">${l}</button>`).join('')}</div>
     <div class="sf-alert" role="alert"></div>
     <div class="sf-pane" data-pane="sum" ${tab === 'sum' ? '' : 'hidden'}>
       <div class="cc-sum">${clientCardStats(c, companyRevenue())}</div>
