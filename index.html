@@ -1727,7 +1727,7 @@
   <div class="sheet-inner">
     <button class="x" data-close aria-label="Затвори">×</button>
     <h2 id="cards-title">Карти на обектите</h2>
-    <p class="lead">PDF за изпращане на хигиенистите — по една карта на обект: адрес, график, вид почистване, описание на обекта, достъп и контакт. Без цени.</p>
+    <p class="lead">PDF за изпращане на хигиенистите — по една карта на обект: адрес, график, вид почистване, описание на обекта и достъп. Без цени.</p>
     <form id="cards-form" novalidate>
       <div class="field"><label for="cards-who">За кого</label><select class="input" id="cards-who"></select></div>
       <div class="actions"><button class="btn" id="cards-go" type="submit"><span class="label">Изтегли PDF</span></button></div>
@@ -5160,8 +5160,6 @@ async function cleanerCardsDoc(userId) {
       row('Вид почистване', { stack: [{ text: SERVICE[p.service_type] || '—', bold: true }, { text: s ? (isSub ? 'Абонамент — повтарящо се' : 'Еднократно') : '', style: 'small' }] }),
       row('Обект', { stack: [{ text: layout, bold: true }, ...(specs.length ? [{ ul: specs, margin: [0, 2, 0, 0], fontSize: 8.5 }] : [{ text: 'Няма въведено описание', style: 'small' }])] }),
       row('Достъп', { stack: [{ text: ACCESS[p.access_method] || 'не е зададено', bold: true }, ...(p.access_info ? [{ text: p.access_info, margin: [0, 2, 0, 0] }] : [])] }),
-      row('Контакт на място', { stack: [{ text: p.contact_name || c.name, bold: true }, ...(p.contact_phone ? [{ text: p.contact_phone, link: 'tel:' + p.contact_phone.replace(/\s+/g, ''), color: '#2563EB' }] : [])] }),
-      row('Хигиенисти', { text: who.map((u) => dirName(u) || '—').join(', ') || 'не са назначени', color: who.length ? RP.ink : RP.accent }),
       ...(p.protocol ? [row('Инструкции', { text: p.protocol })] : []),
     ];
     return [
