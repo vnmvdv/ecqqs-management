@@ -1120,16 +1120,16 @@
   .drow.tot { font-weight: 700; border-top: 2px solid var(--ink); border-bottom: 0; font-size: 14.5px; } .drow.tot .dv { color: var(--ok); }
   .drow.neg .dv { color: var(--accent); } .drow.neg .db i { background: var(--accent); }
   .f-kind { align-self: center; }
-  .mchips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
-  .mchip { border: 1px solid var(--rule); border-left: 4px solid var(--rule); padding: 6px 10px; background: var(--paper); flex: 1 1 140px; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
-  .mchip * { white-space: normal; }
-  .mchip span { display: block; line-height: 1.35; }
-  .mchip small { display: block; font-size: 10px; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
-  .mchip b { font-family: var(--font-mono); font-size: 20px; display: block; margin: 2px 0; }
-  .mchip span { font-size: 11.5px; color: var(--muted); }
-  .mchip.mk-high, .mchip.mk-ok { border-left-color: #16A34A; } .mchip.mk-high b, .mchip.mk-ok b { color: #16A34A; }
-  .mchip.mk-weak { border-left-color: #F59E0B; } .mchip.mk-weak b { color: #B45309; }
-  .mchip.mk-bad, .mchip.mk-loss { border-left-color: #DC2626; } .mchip.mk-bad b, .mchip.mk-loss b { color: #DC2626; }
+  .fmchips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+  .fmchip { border: 1px solid var(--rule); border-left: 4px solid var(--rule); padding: 6px 10px; background: var(--paper); flex: 1 1 140px; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+  .fmchip * { white-space: normal; }
+  .fmchip span { display: block; line-height: 1.35; }
+  .fmchip small { display: block; font-size: 10px; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+  .fmchip b { font-family: var(--font-mono); font-size: 20px; display: block; margin: 2px 0; }
+  .fmchip span { font-size: 11.5px; color: var(--muted); }
+  .fmchip.mk-high, .fmchip.mk-ok { border-left-color: #16A34A; } .fmchip.mk-high b, .fmchip.mk-ok b { color: #16A34A; }
+  .fmchip.mk-weak { border-left-color: #F59E0B; } .fmchip.mk-weak b { color: #B45309; }
+  .fmchip.mk-bad, .fmchip.mk-loss { border-left-color: #DC2626; } .fmchip.mk-bad b, .fmchip.mk-loss b { color: #DC2626; }
 
   .goal-mode { margin-bottom: 12px; }
   .goal-adv { margin: 4px 0 10px; } .goal-adv summary { cursor: pointer; font-size: 13px; font-weight: 600; margin-bottom: 10px; }
@@ -1421,7 +1421,7 @@
         </div>
       </button>
       <button class="btn secondary" id="logout-btn">Изход</button>
-      <div class="version">v0.45 — карти на обектите</div>
+      <div class="version">v0.46 — пълен тест и поправки</div>
     </div>
   </aside>
 
@@ -4741,8 +4741,8 @@ function renderFinances() {
   }
   const mPct = (net, rev) => (rev > 0 ? net / rev * 100 : null);
   const mChip = (label, net, rev, sub) => { const v = mPct(net, rev); const k = v === null ? '' : health(v).k;
-    return `<div class="mchip mk-${k}"><small>${label}</small><b>${v === null ? '—' : (Math.round(v * 10) / 10).toLocaleString('bg-BG') + '%'}</b><span>${v === null ? 'няма приход' : `${eur0(net)} от ${eur0(rev)}`}${sub ? ' · ' + sub : ''}</span></div>`; };
-  const marginStrip = `<div class="mchips">
+    return `<div class="fmchip mk-${k}"><small>${label}</small><b>${v === null ? '—' : (Math.round(v * 10) / 10).toLocaleString('bg-BG') + '%'}</b><span>${v === null ? 'няма приход' : `${eur0(net)} от ${eur0(rev)}`}${sub ? ' · ' + sub : ''}</span></div>`; };
+  const marginStrip = `<div class="fmchips">
     ${cmp ? mChip(`Марж ${ymShort(finYM)} · изпълнено`, c.dist, c.rev) + mChip(`Марж ${ymShort(finYM)} · целият месец`, P.dist, P.rev)
           : mChip(`Марж ${esc(ymLabel(finYM))}`, c.dist, c.rev, c.future ? 'прогноза' : '')}
     ${yr <= cur.slice(0, 4) && yDoneRev ? mChip(`Марж ${yr} · досега`, yDoneNet, yDoneRev) : ''}
