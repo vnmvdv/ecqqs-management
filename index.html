@@ -5138,7 +5138,9 @@ async function cleanerCardsDoc(userId) {
   const muted = RP.muted;
   const row = (label, body) => [{ text: label.toUpperCase(), style: 'kl', margin: [0, 3, 0, 0] }, body];
   const pages = items.map(({ c, p, who }, i) => {
-    const place = [p.address, p.neighbourhood, p.city].filter(Boolean).join(', ');
+    const lowAddr = (p.address || '').toLowerCase();
+    const sofia = /sofia|софия/i.test(p.address || '');
+    const place = [p.address, ...[p.neighbourhood, p.city].filter((x) => x && !lowAddr.includes(x.toLowerCase()) && !(sofia && /^(sofia|софия)$/i.test(x)))].filter(Boolean).join(', ');
     const map = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent([p.address, p.city || 'София'].filter(Boolean).join(', '));
     const s = p.schedule;
     const next = s ? schNextDates(s, 4).map((d) => d.toLocaleDateString('bg-BG', { weekday: 'short', day: '2-digit', month: '2-digit' })) : [];
