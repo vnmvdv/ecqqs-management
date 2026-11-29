@@ -1421,7 +1421,7 @@
         </div>
       </button>
       <button class="btn secondary" id="logout-btn">Изход</button>
-      <div class="version">v0.44 — проверка и поправки</div>
+      <div class="version">v0.45 — карти на обектите</div>
     </div>
   </aside>
 
@@ -1479,7 +1479,7 @@
       </div>
       <div class="toolbar sqrow">
         <button class="sq-btn" id="c-add" title="Нов клиент" aria-label="Нов клиент" hidden><span class="emo" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></button>
-<button class="sq-btn" type="button" data-export="clients" title="Изтегли отчет (PDF)" aria-label="Изтегли отчет (PDF)"><span class="emo" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></svg></span></button>
+<button class="sq-btn" type="button" id="c-cards" title="Карти на обектите за хигиенистите (PDF)" aria-label="Карти на обектите за хигиенистите"><span class="emo" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16v13H4zM7 9.5h5M7 12.5h10M7 15.5h7"/></svg></span></button><button class="sq-btn" type="button" data-export="clients" title="Изтегли отчет (PDF)" aria-label="Изтегли отчет (PDF)"><span class="emo" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></svg></span></button>
         <div class="chips" id="c-filters" role="group" aria-label="Филтър по статус">
           <button class="chip icon active" data-f="all" title="Всички" aria-label="Всички" aria-pressed="true"><span class="emo" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5.5"/></svg></span><span class="n"></span></button>
           <button class="chip icon" data-f="active" title="Активни" aria-label="Активни" aria-pressed="false"><span class="emo" aria-hidden="true"><span class="sdot ok" aria-hidden="true"></span></span><span class="n"></span></button>
@@ -1720,6 +1720,18 @@
   <div class="sheet-inner">
     <button class="x" data-close aria-label="Затвори">×</button>
     <div id="cl-root"></div>
+  </div>
+</dialog>
+<!-- Cleaner cards -->
+<dialog class="sheet" id="dlg-cards" aria-labelledby="cards-title">
+  <div class="sheet-inner">
+    <button class="x" data-close aria-label="Затвори">×</button>
+    <h2 id="cards-title">Карти на обектите</h2>
+    <p class="lead">PDF за изпращане на хигиенистите — по една карта на обект: адрес, график, вид почистване, описание на обекта, достъп и контакт. Без цени.</p>
+    <form id="cards-form" novalidate>
+      <div class="field"><label for="cards-who">За кого</label><select class="input" id="cards-who"></select></div>
+      <div class="actions"><button class="btn" id="cards-go" type="submit"><span class="label">Изтегли PDF</span></button></div>
+    </form>
   </div>
 </dialog>
 <!-- Report export -->
@@ -5106,6 +5118,90 @@ async function reportFinances(ym) {
   ];
   return [rpDoc('Финанси', ymLabel(ym), content), `finansi-${fileSlug(ym)}.pdf`];
 }
+
+/* ======================= Cleaner job cards (PDF, no prices) ======================= */
+async function cleanerCardsDoc(userId) {
+  await waitFor(() => window.rrule).catch(() => {});
+  const [{ data: cls, error }, dir] = await Promise.all([
+    supabase.from('clients').select('id,name,status,properties(*, property_staff(user_id))').order('name'),
+    loadStaffDir(true),
+  ]);
+  if (error) throw error;
+  const items = [];
+  for (const c of cls || []) for (const p of c.properties || []) {
+    if (p.status !== 'active') continue;
+    const who = (p.property_staff || []).map((x) => x.user_id);
+    if (userId && !who.includes(userId)) continue;
+    items.push({ c, p, who });
+  }
+  if (!items.length) throw new Error('Няма активни обекти за избрания човек.');
+  const muted = RP.muted;
+  const row = (label, body) => [{ text: label.toUpperCase(), style: 'kl', margin: [0, 3, 0, 0] }, body];
+  const pages = items.map(({ c, p, who }, i) => {
+    const place = [p.address, p.neighbourhood, p.city].filter(Boolean).join(', ');
+    const map = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent([p.address, p.city || 'София'].filter(Boolean).join(', '));
+    const s = p.schedule;
+    const next = s ? schNextDates(s, 4).map((d) => d.toLocaleDateString('bg-BG', { weekday: 'short', day: '2-digit', month: '2-digit' })) : [];
+    const isSub = s && s.freq !== 'once';
+    const d = p.details || {};
+    const specs = (SPEC_BY_KIND[p.kind] || SPEC_BY_KIND.other).filter((k) => d[k] !== undefined && d[k] !== null && d[k] !== '' && d[k] !== false && d[k] !== 0)
+      .map((k) => (SPEC[k][1] === 'b' ? SPEC[k][0] : `${SPEC[k][0]}: ${d[k]}`));
+    const layout = [(PR_KIND[p.kind] || PR_KIND.other)[1], p.area_m2 ? `${Number(p.area_m2)} м²` : null].filter(Boolean).join(' · ');
+    const body = [
+      row('Адрес', { stack: [{ text: place || '—', bold: true }, { text: 'Отвори в Google Maps', link: map, color: '#2563EB', decoration: 'underline', fontSize: 8 }] }),
+      row('График', { stack: [
+        { text: s ? schText(s) : (p.schedule_note || 'Няма зададен график'), bold: true },
+        ...(s && s.until ? [{ text: 'до ' + pDate(s.until), style: 'small' }] : []),
+        ...(p.schedule_note && s ? [{ text: p.schedule_note, style: 'small' }] : []),
+        ...(next.length ? [{ text: 'Следващи: ' + next.join(' · '), style: 'small' }] : []),
+      ] }),
+      row('Вид почистване', { stack: [{ text: SERVICE[p.service_type] || '—', bold: true }, { text: s ? (isSub ? 'Абонамент — повтарящо се' : 'Еднократно') : '', style: 'small' }] }),
+      row('Обект', { stack: [{ text: layout, bold: true }, ...(specs.length ? [{ ul: specs, margin: [0, 2, 0, 0], fontSize: 8.5 }] : [{ text: 'Няма въведено описание', style: 'small' }])] }),
+      row('Достъп', { stack: [{ text: ACCESS[p.access_method] || 'не е зададено', bold: true }, ...(p.access_info ? [{ text: p.access_info, margin: [0, 2, 0, 0] }] : [])] }),
+      row('Контакт на място', { stack: [{ text: p.contact_name || c.name, bold: true }, ...(p.contact_phone ? [{ text: p.contact_phone, link: 'tel:' + p.contact_phone.replace(/\s+/g, ''), color: '#2563EB' }] : [])] }),
+      row('Хигиенисти', { text: who.map((u) => dirName(u) || '—').join(', ') || 'не са назначени', color: who.length ? RP.ink : RP.accent }),
+      ...(p.protocol ? [row('Инструкции', { text: p.protocol })] : []),
+    ];
+    return [
+      { text: (PR_KIND[p.kind] || PR_KIND.other)[1].toUpperCase(), style: 'kl', pageBreak: i ? 'before' : undefined },
+      { text: p.name, fontSize: 18, bold: true, margin: [0, 2, 0, 0] },
+      { text: c.name, color: muted, margin: [0, 0, 0, 8] },
+      { canvas: [{ type: 'line', x1: 0, y1: 0, x2: 364, y2: 0, lineWidth: 1.5, lineColor: RP.ink }], margin: [0, 0, 0, 6] },
+      { table: { widths: [86, '*'], body }, layout: { hLineWidth: (k, n) => (k === 0 || k === n.table.body.length ? 0 : 0.4), vLineWidth: () => 0, hLineColor: () => RP.rule, paddingTop: () => 6, paddingBottom: () => 6, paddingLeft: (k) => (k ? 6 : 0), paddingRight: () => 0 } },
+    ];
+  });
+  const made = new Date().toLocaleDateString('bg-BG');
+  const forWho = userId ? (dirName(userId) || '') : 'всички хигиенисти';
+  const doc = {
+    pageSize: 'A5', pageMargins: [28, 46, 28, 36],
+    info: { title: `Карти на обектите — ${forWho}`, author: 'EverClean QQS' },
+    header: () => ({ margin: [28, 16, 28, 0], columns: [{ text: 'EverClean QQS', bold: true, fontSize: 10 }, { text: `Карта на обекта · ${made}`, alignment: 'right', fontSize: 7.5, color: muted }] }),
+    footer: (pg, n) => ({ margin: [28, 10, 28, 0], columns: [{ text: 'Само за служители на EverClean QQS — не споделяйте', fontSize: 6.5, color: muted }, { text: `${pg} / ${n}`, alignment: 'right', fontSize: 6.5, color: muted }] }),
+    content: pages.flat(),
+    defaultStyle: { font: 'Roboto', fontSize: 9.5, color: RP.ink, lineHeight: 1.2 },
+    styles: { kl: { fontSize: 6.5, bold: true, color: muted, characterSpacing: 0.6 }, small: { fontSize: 8, color: muted } },
+  };
+  const slug = userId ? (dirName(userId) || 'hygienist').replace(/[^\p{L}\p{N}]+/gu, '-') : 'vsichki';
+  return [doc, `karti-obekti-${slug}.pdf`];
+}
+async function openCards() {
+  const dir = await loadStaffDir(true);
+  const { data: ps } = await supabase.from('property_staff').select('user_id');
+  const ids = [...new Set((ps || []).map((x) => x.user_id))].filter((id) => dir[id]);
+  $('cards-who').innerHTML = '<option value="">Всички обекти</option>' + ids.sort((a, b) => dirName(a).localeCompare(dirName(b), 'bg')).map((id) => `<option value="${id}">${esc(dirName(id))}</option>`).join('');
+  $('dlg-cards').showModal();
+}
+$('cards-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = $('cards-go'); busy(btn, true, 'Изготвяне…');
+  try {
+    const [[doc, name]] = await Promise.all([cleanerCardsDoc($('cards-who').value || null), loadPdf()]);
+    pdfMake.createPdf(doc).download(name);
+    $('dlg-cards').close(); toast('Картите са изтеглени.');
+  } catch (err) { toast(err.message || authMessage(err)); }
+  finally { busy(btn, false); }
+});
+$('c-cards')?.addEventListener('click', openCards);
 
 const REPORTS = { calendar: ['Календар', reportCalendar], clients: ['Клиенти', reportClients], finances: ['Финанси', reportFinances] };
 function openExport(kind) {
