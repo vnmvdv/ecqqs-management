@@ -1127,6 +1127,7 @@
   .map-status { font-size: 12px; color: var(--muted); }
   .map-box { position: relative; border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); }
   #c-map { height: max(420px, calc(100dvh - 330px)); background: #eef0ee; }
+  #c-map .leaflet-tile-pane { filter: grayscale(1) contrast(.92) brightness(1.06); }   /* newsprint look; pins keep their colour */
   #c-map.placing, #c-map.placing .leaflet-interactive { cursor: crosshair !important; }
   .map-legend { position: absolute; z-index: 500; left: 10px; bottom: 26px; background: rgba(249,249,247,.94); border: 1px solid var(--ink); padding: 6px 9px; font-size: 11.5px; max-height: 45%; overflow: auto; }
   .map-legend div { display: flex; align-items: center; gap: 6px; padding: 1px 0; white-space: nowrap; }
@@ -1461,7 +1462,7 @@
         </div>
       </button>
       <button class="btn secondary" id="logout-btn">Изход</button>
-      <div class="version">v0.49 — карта: по-точни адреси</div>
+      <div class="version">v0.50 — карта: OpenStreetMap</div>
     </div>
   </aside>
 
@@ -4482,9 +4483,8 @@ async function showMap() {
   $('c-map-by').value = mapColorBy;
   $('c-map-by').addEventListener('change', (e) => { mapColorBy = e.target.value; drawMap(false); });
   cMap = L.map('c-map', { zoomControl: true, attributionControl: true }).setView([42.6977, 23.3219], 12);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-    maxZoom: 19, subdomains: 'abcd',
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
   }).addTo(cMap);
   cLayer = L.layerGroup().addTo(cMap);
   cMap.on('click', (ev) => { if (placingProp) setPropLocation(placingProp, ev.latlng.lat, ev.latlng.lng); });
