@@ -1461,7 +1461,7 @@
         </div>
       </button>
       <button class="btn secondary" id="logout-btn">Изход</button>
-      <div class="version">v0.48 — карта на обектите</div>
+      <div class="version">v0.49 — карта: по-точни адреси</div>
     </div>
   </aside>
 
@@ -4399,28 +4399,52 @@ function propMargin(p) {
 }
 // --- address → coordinates (OpenStreetMap Nominatim, 1 request/second, results saved on the property)
 const geoQueue = []; let geoBusy = false;
+// Latin (Bulgarian transliteration) → Cyrillic, so "ul. Inzhener Ivan Ivanov" also tries "ул. Инженер Иван Иванов"
+function toCyr(t) {
+  const multi = [['sht', 'щ'], ['zh', 'ж'], ['ts', 'ц'], ['ch', 'ч'], ['sh', 'ш'], ['yu', 'ю'], ['ya', 'я']];
+  const one = { a: 'а', b: 'б', v: 'в', g: 'г', d: 'д', e: 'е', z: 'з', i: 'и', y: 'й', k: 'к', l: 'л', m: 'м', n: 'н', o: 'о', p: 'п', r: 'р', s: 'с', t: 'т', u: 'у', f: 'ф', h: 'х', c: 'ц', w: 'в', x: 'кс', q: 'я' };
+  return t.replace(/[A-Za-z]+/g, (w) => {
+    let low = w.toLowerCase(), out = '';
+    for (let k = 0; k < low.length;) {
+      const m = multi.find(([a]) => low.startsWith(a, k));
+      if (m) { out += m[1]; k += m[0].length; } else { out += one[low[k]] || low[k]; k++; }
+    }
+    return w[0] === w[0].toUpperCase() ? out[0].toUpperCase() + out.slice(1) : out;
+  });
+}
 function geoQueries(p) {
-  const city = p.city || 'София', a = (p.address || '').replace(/\s+/g, ' ').trim();
+  const a = (p.address || '').replace(/\s+/g, ' ').trim();
+  // "… 2229 Pozharevo" → the place after the postcode is the real town/village, not Sofia
+  const tail = a.match(/\b\d{4}\s+([A-Za-zА-Яа-я][A-Za-zА-Яа-я .-]+)$/);
+  const place = tail && !/^(sofia|софия|bulgaria|българия)$/i.test(tail[1].trim()) ? tail[1].trim() : null;
+  const city = place ? (/[A-Za-z]/.test(place) ? toCyr(place) : place) : (p.city || 'София');
   const qs = [];
   if (a) {
-    qs.push(`${a}, ${city}, България`);
+    qs.push(a);                                             // as written — keeps villages like Pozharevo
     const m = a.match(/(?:ул\.?|улица|ulitsa|ul\.?|бул\.?|булевард|bulevard|bul\.?)\s*["„“]?([^",„“]+?)["“]?\s*(\d+\s*[А-Яа-яA-Za-z]?)\b/i);
-    if (m) qs.push(`${m[1].trim()} ${m[2].replace(/\s+/g, '')}, ${city}`);
-    const noPrefix = a.split(',').slice(1).join(',').trim(); if (noPrefix) qs.push(`${noPrefix}, ${city}`);
+    if (m) {
+      const isBul = /бул|bul/i.test(m[0]), street = m[1].trim(), num = m[2].replace(/\s+/g, '');
+      qs.push(`${isBul ? 'бул.' : 'ул.'} ${/[A-Za-z]/.test(street) ? toCyr(street) : street} ${num}, ${city}`);
+      qs.push(`${street} ${num}, ${city}`);
+    }
+    qs.push(`${a}, ${city}, България`);
   }
-  if (p.neighbourhood) qs.push({ approx: true, q: `${p.neighbourhood}, ${city}` });
-  return qs;
+  const hood = /^(cent(er|re|ar)|център|центъра)$/i.test((p.neighbourhood || '').trim()) ? 'Център' : p.neighbourhood;
+  if (hood) qs.push({ approx: true, q: `${/[A-Za-z]/.test(hood) ? toCyr(hood) : hood}, ${city}` });
+  if (place) qs.push({ approx: true, far: true, q: city });               // at least the village itself
+  return [...new Set(qs.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))))].map((x) => (x.startsWith('{') ? JSON.parse(x) : x));
 }
+const kmFromCentre = (lat, lng) => Math.hypot((lat - 42.6977) * 111, (lng - 23.3219) * 82);
 async function geocodeOne(p) {
   for (const item of geoQueries(p)) {
-    const q = typeof item === 'string' ? item : item.q, approx = typeof item !== 'string';
+    const q = typeof item === 'string' ? item : item.q, approx = typeof item !== 'string', far = !!item.far;
     const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=bg&accept-language=bg&viewbox=22.9,43.0,23.8,42.4&bounded=1&q=' + encodeURIComponent(q);
     try {
       const r = await fetch(url, { headers: { Accept: 'application/json' } });
       await new Promise((res) => setTimeout(res, 1100));               // be polite: max 1 request a second
       if (!r.ok) continue;
       const j = await r.json();
-      if (j[0]) return { lat: +j[0].lat, lng: +j[0].lon, geo_src: approx ? 'approx' : 'auto' };
+      if (j[0] && !(approx && !far && kmFromCentre(+j[0].lat, +j[0].lon) > 15)) return { lat: +j[0].lat, lng: +j[0].lon, geo_src: approx ? 'approx' : 'auto' };
     } catch { /* offline or blocked — try the next form */ }
   }
   return null;
