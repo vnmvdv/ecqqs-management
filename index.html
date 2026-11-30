@@ -1120,6 +1120,36 @@
   .drow.tot { font-weight: 700; border-top: 2px solid var(--ink); border-bottom: 0; font-size: 14.5px; } .drow.tot .dv { color: var(--ok); }
   .drow.neg .dv { color: var(--accent); } .drow.neg .db i { background: var(--accent); }
   .f-kind { align-self: center; }
+  /* clients map */
+  .map-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 8px; }
+  .map-by { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+  .map-by select { min-width: 170px; text-transform: none; letter-spacing: 0; color: var(--ink); }
+  .map-status { font-size: 12px; color: var(--muted); }
+  .map-box { position: relative; border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); }
+  #c-map { height: max(420px, calc(100dvh - 330px)); background: #eef0ee; }
+  #c-map.placing, #c-map.placing .leaflet-interactive { cursor: crosshair !important; }
+  .map-legend { position: absolute; z-index: 500; left: 10px; bottom: 26px; background: rgba(249,249,247,.94); border: 1px solid var(--ink); padding: 6px 9px; font-size: 11.5px; max-height: 45%; overflow: auto; }
+  .map-legend div { display: flex; align-items: center; gap: 6px; padding: 1px 0; white-space: nowrap; }
+  .map-legend i { width: 11px; height: 11px; border: 1px solid #111; display: inline-block; }
+  .map-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 14px; }
+  @media (max-width: 560px) { .map-kpis { grid-template-columns: 1fr 1fr; } #c-map { height: 62dvh; } }
+  .pin-wrap { background: none; border: 0; } .pin { filter: drop-shadow(1px 2px 0 rgba(0,0,0,.35)); }
+  .leaflet-container { font-family: var(--font-ui); }
+  .leaflet-popup-content-wrapper { border-radius: 0; border: 1.5px solid var(--ink); box-shadow: 3px 3px 0 var(--ink); }
+  .leaflet-popup-content { margin: 10px 12px; }
+  .mpop { font-size: 12.5px; min-width: 210px; }
+  .mpop .mp-k { font-size: 10px; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+  .mpop .mp-n { font-family: var(--font-display); font-size: 17px; font-weight: 800; line-height: 1.15; }
+  .mpop .mp-c { color: var(--muted); margin-bottom: 4px; }
+  .mpop .mp-a { margin-bottom: 6px; }
+  .mpop .mp-r { display: flex; justify-content: space-between; gap: 10px; border-top: 1px dotted var(--rule); padding: 3px 0; }
+  .mpop .mp-r span { color: var(--muted); } .mpop .mp-r b { text-align: right; }
+  .mpop .mp-warn { color: #B45309; font-size: 11.5px; margin-top: 4px; }
+  .mpop .mp-act { display: flex; gap: 6px; margin-top: 8px; } .mpop .btn.sm { min-height: 32px; padding: 0 10px; font-size: 12px; width: auto; flex: 1; }
+  .miss-row .btn.sm { width: auto; min-height: 34px; padding: 0 12px; font-size: 12.5px; flex: none; }
+  .miss-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--rule); }
+  .miss-row small { display: block; color: var(--muted); font-size: 11.5px; }
+
   .fmchips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
   .fmchip { border: 1px solid var(--rule); border-left: 4px solid var(--rule); padding: 6px 10px; background: var(--paper); flex: 1 1 140px; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
   .fmchip * { white-space: normal; }
@@ -1431,7 +1461,7 @@
         </div>
       </button>
       <button class="btn secondary" id="logout-btn">Изход</button>
-      <div class="version">v0.47 — цена за целевия марж</div>
+      <div class="version">v0.48 — карта на обектите</div>
     </div>
   </aside>
 
@@ -1484,6 +1514,10 @@
     <!-- Clients -->
     <section class="sec" id="sec-clients" hidden>
       <header><h1>Клиенти</h1></header>
+      <div class="sf-tabs f-tabs" role="tablist" style="grid-template-columns:1fr 1fr">
+        <button type="button" role="tab" class="sf-tab active" data-ctab="list" aria-selected="true">Списък</button>
+        <button type="button" role="tab" class="sf-tab" data-ctab="map" aria-selected="false">Карта</button>
+      </div>
       <div class="toolbar">
         <input class="input search" id="c-search" type="search" placeholder="Търсене по име, контакт, ЕИК или адрес" autocomplete="off" aria-label="Търсене">
       </div>
@@ -1499,6 +1533,7 @@
         </div>
       </div>
       <div class="ulist" id="c-list" aria-live="polite"></div>
+      <div id="c-map-wrap" hidden></div>
     </section>
 
     <!-- Finances -->
@@ -3449,6 +3484,7 @@ const CL_GROUPS = [
   { id: 'contact', title: 'Контакт', cols: [['contact', 'Лице за контакт']] },
 ];
 function renderClients() {
+  if (clTab === 'map' && cMap) drawMap(false);
   const q = $('c-search').value.trim().toLowerCase();
   const counts = { all: clients.length };
   clients.forEach((c) => { counts[c.status] = (counts[c.status] || 0) + 1; });
@@ -4191,6 +4227,8 @@ async function openProperty(c, id) {
     const btn = f.querySelector('button[type="submit"]'); if (btn) busy(btn, true, 'Запазване…');
     try {
       let pid = prRow?.id;
+      const addrChanged = !prRow || ['address', 'neighbourhood', 'city'].some((k) => (row[k] || '') !== (prRow[k] || ''));
+      if (addrChanged && prRow?.geo_src !== 'manual') Object.assign(row, { lat: null, lng: null, geo_src: null });
       if (pid) { const { error } = await supabase.from('properties').update(row).eq('id', pid); if (error) throw error; }
       else { const { data, error } = await supabase.from('properties').insert(row).select('*').single(); if (error) throw error; pid = data.id; prRow = data; }
       const add = staffIds.filter((x) => !sel.has(x)), rem = [...sel].filter((x) => !staffIds.includes(x));
@@ -4326,6 +4364,201 @@ const telHref = (n) => 'tel:' + String(n || '').replace(/[^\d+]/g, '');
 const viberHref = (n) => { let d = String(n || '').replace(/[^\d+]/g, ''); if (d.startsWith('0')) d = '+359' + d.slice(1); return 'viber://chat?number=' + encodeURIComponent(d); };
 
 let sEditing = null;
+
+/* ======================= Clients map ======================= */
+let clTab = 'list', cMap = null, cLayer = null, mapColorBy = 'margin', placingProp = null;
+const MAP_COLORS = ['#2563EB', '#16A34A', '#F97316', '#7C3AED', '#DC2626', '#0D9488', '#DB2777', '#CA8A04', '#4B5563', '#0EA5E9'];
+const WD_FULL = { mo: 'Понеделник', tu: 'Вторник', we: 'Сряда', th: 'Четвъртък', fr: 'Петък', sa: 'Събота', su: 'Неделя' };
+const WD_COLOR = { mo: '#2563EB', tu: '#16A34A', we: '#F97316', th: '#7C3AED', fr: '#DC2626', sa: '#0D9488', su: '#CA8A04' };
+const HEALTH_COLOR = { loss: '#DC2626', bad: '#DC2626', weak: '#F59E0B', ok: '#16A34A', high: '#15803D' };
+let leafletReady = null;
+function loadLeaflet() {
+  if (!leafletReady) {
+    const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/vendor/leaflet-1.9.4.css'; document.head.appendChild(l);
+    leafletReady = loadScriptOnce('/vendor/leaflet-1.9.4.js');
+  }
+  return leafletReady;
+}
+// Properties that pass the list's status filter and search
+function mapRows() {
+  const q = $('c-search').value.trim().toLowerCase();
+  const out = [];
+  for (const c of clients) {
+    if (cFilter !== 'all' && c.status !== cFilter) continue;
+    for (const p of c.properties || []) {
+      if (q && ![c.name, c.contact_name, p.name, p.address, p.neighbourhood, p.city].some((v) => (v || '').toLowerCase().includes(q))) continue;
+      out.push({ c, p });
+    }
+  }
+  return out;
+}
+function propMargin(p) {
+  const e = propEcon(p), h = e?.hours;
+  if (!(e?.perVisit > 0) || !(h > 0)) return null;
+  return (e.perVisit - h * costPerHour()) / e.perVisit * 100;
+}
+// --- address → coordinates (OpenStreetMap Nominatim, 1 request/second, results saved on the property)
+const geoQueue = []; let geoBusy = false;
+function geoQueries(p) {
+  const city = p.city || 'София', a = (p.address || '').replace(/\s+/g, ' ').trim();
+  const qs = [];
+  if (a) {
+    qs.push(`${a}, ${city}, България`);
+    const m = a.match(/(?:ул\.?|улица|ulitsa|ul\.?|бул\.?|булевард|bulevard|bul\.?)\s*["„“]?([^",„“]+?)["“]?\s*(\d+\s*[А-Яа-яA-Za-z]?)\b/i);
+    if (m) qs.push(`${m[1].trim()} ${m[2].replace(/\s+/g, '')}, ${city}`);
+    const noPrefix = a.split(',').slice(1).join(',').trim(); if (noPrefix) qs.push(`${noPrefix}, ${city}`);
+  }
+  if (p.neighbourhood) qs.push({ approx: true, q: `${p.neighbourhood}, ${city}` });
+  return qs;
+}
+async function geocodeOne(p) {
+  for (const item of geoQueries(p)) {
+    const q = typeof item === 'string' ? item : item.q, approx = typeof item !== 'string';
+    const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=bg&accept-language=bg&viewbox=22.9,43.0,23.8,42.4&bounded=1&q=' + encodeURIComponent(q);
+    try {
+      const r = await fetch(url, { headers: { Accept: 'application/json' } });
+      await new Promise((res) => setTimeout(res, 1100));               // be polite: max 1 request a second
+      if (!r.ok) continue;
+      const j = await r.json();
+      if (j[0]) return { lat: +j[0].lat, lng: +j[0].lon, geo_src: approx ? 'approx' : 'auto' };
+    } catch { /* offline or blocked — try the next form */ }
+  }
+  return null;
+}
+async function runGeocoder() {
+  if (geoBusy) return; geoBusy = true;
+  try {
+    while (geoQueue.length) {
+      const p = geoQueue.shift();
+      setMapStatus(`Търсене на адресите на картата… остават ${geoQueue.length + 1}`);
+      const g = await geocodeOne(p);
+      p._geoTried = true;
+      if (!g) continue;
+      Object.assign(p, g);
+      if (canManageClients()) await supabase.from('properties').update(g).eq('id', p.id);
+      if (clTab === 'map') drawMap(false);
+    }
+  } finally { geoBusy = false; if (clTab === 'map') drawMap(false); }
+}
+function setMapStatus(t) { const el = $('c-map-status'); if (el) el.textContent = t || ''; }
+
+async function showMap() {
+  $('c-map-wrap').innerHTML = '<div class="empty">Зареждане на картата…</div>';
+  try { await loadLeaflet(); } catch { $('c-map-wrap').innerHTML = '<div class="empty">Картата не може да се зареди.</div>'; return; }
+  $('c-map-wrap').innerHTML = `
+    <div class="map-bar">
+      <label class="map-by">Оцвети по <select class="input" id="c-map-by">
+        <option value="margin">Марж</option><option value="cleaner">Хигиенист</option><option value="day">Ден от седмицата</option><option value="kind">Вид обект</option><option value="status">Статус</option>
+      </select></label>
+      <span class="map-status" id="c-map-status"></span>
+    </div>
+    <div class="map-box"><div id="c-map"></div><div class="map-legend" id="c-map-legend"></div></div>
+    <div class="map-kpis sf-stats" id="c-map-kpis"></div>
+    <div id="c-map-missing"></div>`;
+  $('c-map-by').value = mapColorBy;
+  $('c-map-by').addEventListener('change', (e) => { mapColorBy = e.target.value; drawMap(false); });
+  cMap = L.map('c-map', { zoomControl: true, attributionControl: true }).setView([42.6977, 23.3219], 12);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+    maxZoom: 19, subdomains: 'abcd',
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+  }).addTo(cMap);
+  cLayer = L.layerGroup().addTo(cMap);
+  cMap.on('click', (ev) => { if (placingProp) setPropLocation(placingProp, ev.latlng.lat, ev.latlng.lng); });
+  drawMap(true);
+  // look up properties that have no location yet
+  for (const { p } of mapRows()) if (p.lat == null && !p._geoTried && (p.address || p.neighbourhood) && !geoQueue.includes(p)) geoQueue.push(p);
+  runGeocoder();
+}
+async function setPropLocation(p, lat, lng) {
+  placingProp = null; $('c-map')?.classList.remove('placing');
+  Object.assign(p, { lat, lng, geo_src: 'manual' });
+  const { error } = await supabase.from('properties').update({ lat, lng, geo_src: 'manual' }).eq('id', p.id);
+  if (error) toast(authMessage(error)); else toast('Мястото е запазено.');
+  drawMap(false);
+}
+function colorFor(c, p) {
+  if (mapColorBy === 'margin') { const m = propMargin(p); return m === null ? ['#9CA3AF', 'Без цена/график'] : [HEALTH_COLOR[health(m).k], health(m).label]; }
+  if (mapColorBy === 'cleaner') {
+    const ids = (p.property_staff || []).map((x) => x.user_id);
+    if (!ids.length) return ['#9CA3AF', 'Без хигиенист'];
+    const all = [...new Set(clients.flatMap((cc) => (cc.properties || []).flatMap((pp) => (pp.property_staff || []).map((x) => x.user_id))))].sort();
+    const u = staffNames[ids[0]];
+    return [MAP_COLORS[all.indexOf(ids[0]) % MAP_COLORS.length], (u ? fullName(u) || u.email : 'Хигиенист') + (ids.length > 1 ? ' +' + (ids.length - 1) : '')];
+  }
+  if (mapColorBy === 'day') {
+    const d = p.schedule?.byweekday?.[0] || (p.schedule?.start_date ? ['su', 'mo', 'tu', 'we', 'th', 'fr', 'sa'][fromLocal(p.schedule.start_date).getDay()] : null);
+    return d ? [WD_COLOR[d], WD_FULL[d]] : ['#9CA3AF', 'Без график'];
+  }
+  if (mapColorBy === 'kind') { const ks = Object.keys(PR_KIND); return [MAP_COLORS[ks.indexOf(p.kind) % MAP_COLORS.length], (PR_KIND[p.kind] || PR_KIND.other)[1]]; }
+  const st = p.status !== 'active' ? p.status : c.status;
+  return [{ active: '#16A34A', prospect: '#F59E0B', paused: '#6B7280', ended: '#DC2626' }[st] || '#6B7280', CL_STATUS[st] || PR_STATUS[st] || st];
+}
+function pinIcon(color, approx, vip) {
+  return L.divIcon({ className: 'pin-wrap', iconSize: [26, 34], iconAnchor: [13, 33], popupAnchor: [0, -30],
+    html: `<svg viewBox="0 0 26 34" width="26" height="34" class="pin${approx ? ' approx' : ''}"><path d="M13 1C6.4 1 1.5 6 1.5 12.4 1.5 21 13 33 13 33s11.5-12 11.5-20.6C24.5 6 19.6 1 13 1z" fill="${color}" stroke="#111" stroke-width="1.5" ${approx ? 'stroke-dasharray="3 2" fill-opacity=".55"' : ''}/><circle cx="13" cy="12.5" r="${vip ? 5 : 4}" fill="#fff"/>${vip ? '<path d="M13 9.3l1 2.1 2.3.3-1.7 1.6.4 2.3-2-1.1-2 1.1.4-2.3-1.7-1.6 2.3-.3z" fill="' + color + '"/>' : ''}</svg>` });
+}
+function popupHTML(c, p) {
+  const e = propEcon(p), m = propMargin(p), ppl = (p.property_staff || []).map((x) => staffNames[x.user_id]).filter(Boolean).map((u) => fullName(u) || u.email);
+  return `<div class="mpop">
+    <div class="mp-k">${esc((PR_KIND[p.kind] || PR_KIND.other)[1])}${p.status !== 'active' ? ' · ' + esc(PR_STATUS[p.status] || p.status) : ''}</div>
+    <div class="mp-n">${esc(p.name)}</div><div class="mp-c">${esc(c.name)}${c.vip ? ' · VIP' : ''}</div>
+    <div class="mp-a">${esc([p.address, p.neighbourhood].filter(Boolean).join(', ') || 'без адрес')}</div>
+    ${p.schedule ? `<div class="mp-r"><span>График</span><b>${esc(schText(p.schedule))}</b></div>` : ''}
+    ${e?.perVisit ? `<div class="mp-r"><span>Цена</span><b>${eur(e.perVisit)} / посещение</b></div>` : ''}
+    ${e?.revenue ? `<div class="mp-r"><span>Приход</span><b>${eur(e.revenue)} / мес</b></div>` : ''}
+    ${m !== null ? `<div class="mp-r"><span>Марж</span><b style="color:${HEALTH_COLOR[health(m).k]}">${Math.round(m)}% · ${esc(health(m).label)}</b></div>` : ''}
+    ${ppl.length ? `<div class="mp-r"><span>Хигиенисти</span><b>${esc(ppl.join(', '))}</b></div>` : ''}
+    ${p.geo_src === 'approx' ? '<div class="mp-warn">Приблизително място (само квартал) — преместете пина.</div>' : ''}
+    <div class="mp-act"><button type="button" class="btn sm" data-mp-open="${p.id}">Отвори</button>${canManageClients() ? `<button type="button" class="btn secondary sm" data-mp-move="${p.id}">Премести пина</button>` : ''}</div>
+  </div>`;
+}
+function drawMap(fit) {
+  if (!cMap) return;
+  cLayer.clearLayers();
+  const rows = mapRows(), pts = [], legend = new Map(), missing = [];
+  let rev = 0; const hoods = new Set();
+  for (const { c, p } of rows) {
+    const e = propEcon(p); if (e?.revenue && p.status === 'active' && c.status === 'active') rev += e.revenue;
+    if (p.neighbourhood) hoods.add(p.neighbourhood.trim().toLowerCase());
+    if (p.lat == null || p.lng == null) { missing.push({ c, p }); continue; }
+    const [col, lab] = colorFor(c, p); legend.set(lab, col);
+    const mk = L.marker([p.lat, p.lng], { icon: pinIcon(col, p.geo_src === 'approx', c.vip), title: `${c.name} · ${p.name}`, riseOnHover: true }).bindPopup(popupHTML(c, p), { maxWidth: 280 });
+    mk.on('popupopen', (ev) => {
+      const el = ev.popup.getElement();
+      el.querySelector('[data-mp-open]')?.addEventListener('click', () => openProperty(c, p));
+      el.querySelector('[data-mp-move]')?.addEventListener('click', () => {
+        mk.closePopup(); mk.dragging.enable(); toast('Плъзнете пина до точното място.');
+        mk.once('dragend', () => { mk.dragging.disable(); const ll = mk.getLatLng(); setPropLocation(p, ll.lat, ll.lng); });
+      });
+    });
+    mk.addTo(cLayer); pts.push([p.lat, p.lng]);
+  }
+  if (fit && pts.length) cMap.fitBounds(pts, { padding: [40, 40], maxZoom: 14 });
+  $('c-map-legend').innerHTML = [...legend].map(([l, col]) => `<div><i style="background:${col}"></i>${esc(l)}</div>`).join('') || '<div class="dim">Няма обекти на картата</div>';
+  const approx = rows.filter(({ p }) => p.geo_src === 'approx').length;
+  $('c-map-kpis').innerHTML = `
+    <div class="stat"><div class="lbl">Обекти на картата</div><div class="val">${pts.length}<small class="psub">от ${rows.length}</small></div></div>
+    <div class="stat"><div class="lbl">Квартали</div><div class="val">${hoods.size}</div></div>
+    <div class="stat"><div class="lbl">Приход / мес</div><div class="val">${eur0(rev)}</div></div>
+    <div class="stat ${missing.length || approx ? 'warn' : ''}"><div class="lbl">Без точно място</div><div class="val">${missing.length + approx}</div></div>`;
+  const busyNow = geoBusy || geoQueue.length;
+  $('c-map-missing').innerHTML = missing.length ? `<div class="card fcard"><h2>Без място на картата</h2>
+    ${missing.map(({ c, p }) => `<div class="miss-row"><div><b>${esc(p.name)}</b> <span class="dim">${esc(c.name)}</span><small>${esc(p.address || 'няма адрес')}${p._geoTried ? ' · адресът не е намерен' : busyNow ? ' · търси се…' : ''}</small></div>
+      ${canManageClients() ? `<button type="button" class="btn secondary sm" data-place="${p.id}">Постави на картата</button>` : ''}</div>`).join('')}</div>` : '';
+  $('c-map-missing').querySelectorAll('[data-place]').forEach((b) => b.addEventListener('click', () => {
+    placingProp = rows.find(({ p }) => p.id === b.dataset.place)?.p; $('c-map').classList.add('placing');
+    $('c-map').scrollIntoView({ behavior: 'smooth', block: 'center' }); toast('Натиснете на картата, където е обектът.');
+  }));
+  if (!busyNow) setMapStatus(approx ? `${approx} обекта са с приблизително място — отворете пина и „Премести пина“.` : '');
+}
+function setClTab(t) {
+  clTab = t;
+  document.querySelectorAll('[data-ctab]').forEach((x) => { x.classList.toggle('active', x.dataset.ctab === t); x.setAttribute('aria-selected', String(x.dataset.ctab === t)); });
+  $('c-list').hidden = t !== 'list'; $('c-map-wrap').hidden = t !== 'map';
+  document.querySelectorAll('[data-export="clients"], #c-cards').forEach((b) => { b.hidden = false; });
+  if (t === 'map') { if (!cMap) showMap(); else { setTimeout(() => cMap.invalidateSize(), 50); drawMap(false); } }
+}
+document.querySelectorAll('[data-ctab]').forEach((b) => b.addEventListener('click', () => setClTab(b.dataset.ctab)));
 
 /* ======================= Finances ======================= */
 const FIN = { social: 190, accounting: 50, solutions: 30, corpTax: 10, divTax: 5, loadH: 60, matPerHour: 1, targetMargin: 30, owners: [{ name: 'Вихрен', pct: 51 }, { name: 'Кристиян', pct: 49 }] };
