@@ -1200,7 +1200,7 @@
     .ptbl td:last-child { border-bottom: none; }
     .ptbl td.c-main { grid-column: 1; padding-top: 12px; border-bottom: 1px solid var(--ink); }
     .ptbl td.c-st { grid-column: 2; justify-self: stretch; text-align: right; padding-top: 14px; border-bottom: 1px solid var(--ink); border-left: none !important; }
-    .ptbl td.c-contact, .ptbl td.c-addr, .ptbl td.c-margin { grid-column: 1 / -1; border-left: none !important; }
+    .ptbl td.c-contact, .ptbl td.c-addr, .ptbl td.c-margin, .ptbl td.c-target { grid-column: 1 / -1; border-left: none !important; }
     .ptbl td small { max-width: none; }
     .pc-cname { font-size: 18px; max-width: 100%; white-space: normal; }
     .ptbl .mg { width: auto; max-width: 320px; }
@@ -1229,6 +1229,16 @@
   .ctr-file { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .ctr-up { cursor: pointer; min-height: 40px; }
   .ctr-box { border-left: 3px solid var(--ink); padding-left: 12px; margin: 8px 0 14px; }
+  .ptgt { font-size: 12px; min-width: 150px; }
+  .ptgt .pt-row { display: flex; justify-content: space-between; gap: 10px; padding: 1px 0; }
+  .ptgt .pt-row b { font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .ptgt .pt-row.dim { color: var(--muted); }
+  .ptgt small { display: block; color: var(--muted); font-size: 10.5px; margin-top: 2px; }
+  .ptgt .pt-up { display: inline-block; font-family: var(--font-ui); font-size: 11px; font-weight: 700; padding: 2px 7px; margin-bottom: 5px; border: 1.5px solid; white-space: nowrap; }
+  .ptgt .pt-up.loss { color: #fff; background: var(--accent); border-color: var(--accent); }
+  .ptgt .pt-up.under { color: #B45309; border-color: #F59E0B; background: #FEF3C7; }
+  .ptgt .pt-ok { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; color: #16A34A; margin-bottom: 5px; text-transform: uppercase; letter-spacing: .05em; }
+  .ptgt .pt-ok .ic { width: 13px; height: 13px; }
   .mflag { display: inline-flex; align-items: center; gap: 5px; font-family: var(--font-ui); font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: 2px 7px; margin-bottom: 8px; border: 1.5px solid; }
   .mflag .ic { width: 13px; height: 13px; stroke-width: 2.2; }
   .mflag.m-bad { color: #fff; background: var(--accent); border-color: var(--accent); }
@@ -1257,7 +1267,7 @@
     .ptbl td.g-head { display: block; grid-column: 1 / -1; padding: 6px 12px; background: var(--ink); color: var(--paper);
       font-family: var(--font-ui); font-size: 10.5px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; border-bottom: none; }
     .ptbl td.g-head::before { content: none !important; }
-    .ptbl td[data-g="money"].c-bar, .ptbl td[data-g="money"].c-margin { grid-column: 1 / -1; }
+    .ptbl td[data-g="money"].c-bar, .ptbl td[data-g="money"].c-margin, .ptbl td[data-g="money"].c-target { grid-column: 1 / -1; }
     .ptbl td.c-ctr, .ptbl td.c-contact, .ptbl td.c-addr, .ptbl td.c-acc { grid-column: 1 / -1; }
   }
 
@@ -1421,7 +1431,7 @@
         </div>
       </button>
       <button class="btn secondary" id="logout-btn">Изход</button>
-      <div class="version">v0.46 — пълен тест и поправки</div>
+      <div class="version">v0.47 — цена за целевия марж</div>
     </div>
   </aside>
 
@@ -3299,6 +3309,27 @@ function clientEcon(c) {
   return { revenue, pricePerVisit, hoursPlan: hoursPerVisit, hoursActual: hoursPerVisit, actualBasis: 'plan', margin, nProps: rows.length };
 }
 const companyRevenue = () => clients.reduce((t, c) => t + clientEcon(c).revenue, 0);
+// What the price should be: break-even (0 %) and the target margin, in the client's own price unit
+function priceTargetHTML(p, e, hours) {
+  if (!(hours > 0)) return '<span class="dim">няма график</span>';
+  const t = Math.min(90, Math.max(0, Number(FIN.targetMargin ?? 30))) / 100;
+  const cost = hours * costPerHour();                       // cost of one visit
+  const tgtVisit = cost / (1 - t);
+  const unit = p.price_model === 'hour' ? { k: hours, l: '/ ч' } : p.price_model === 'month' ? { k: 1 / Math.max(1e-9, e?.visits || 0), l: '/ мес' } : { k: 1, l: '/ посещение' };
+  const toUnit = (perVisit) => (p.price_model === 'hour' ? perVisit / hours : p.price_model === 'month' ? perVisit * (e?.visits || 0) : perVisit);
+  if (p.price_model === 'month' && !(e?.visits > 0)) return '<span class="dim">няма график</span>';
+  const tgt = toUnit(tgtVisit), be = toUnit(cost), cur = Number(p.price) || 0;
+  const gap = tgt - cur, pct = Math.round(t * 100);
+  const state = !cur ? 'none' : cur < be - 0.004 ? 'loss' : cur < tgt - 0.004 ? 'under' : 'ok';
+  const head = state === 'ok' ? `<span class="pt-ok">${ic('check')} над целта</span>`
+    : state === 'none' ? '<span class="dim">няма цена</span>'
+    : `<span class="pt-up ${state}">+${eur(gap)} ${unit.l}</span>`;
+  return `<div class="ptgt ${state}">${head}
+    <div class="pt-row"><span>За ${pct}% марж</span><b>${eur(tgt)}</b></div>
+    <div class="pt-row"><span>Без загуба</span><b>${eur(be)}</b></div>
+    ${cur ? `<div class="pt-row dim"><span>Сега</span><b>${eur(cur)}</b></div>` : ''}
+    <small>${unit.l.replace('/ ', 'на ')} · ${fmtHM(hours)} работа</small></div>`;
+}
 function marginMeterHTML(m, cap) {
   if (m === null || !isFinite(m)) return '<div class="mg none">Няма цена или график</div>';
   const H = health(m), lo = -10, hi = 50, pos = (v) => (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo) * 100;
@@ -3411,7 +3442,7 @@ const fmtD = (d) => d ? fromLocal(d).toLocaleDateString('bg-BG', { day: '2-digit
 // Columns grouped like the live CRM: everything of one kind sits together
 const CL_GROUPS = [
   { id: 'client', title: '', cols: [['client', 'Клиент'], ['status', 'Статус']] },
-  { id: 'money', title: 'Финанси', cols: [['balance', 'Неплатено / предплатено'], ['price', 'Цена / почистване'], ['share', 'Дял от приходите'], ['leave', 'Приход, ако си тръгне'], ['margin', 'Марж'], ['pay', 'Предпочита да плаща']] },
+  { id: 'money', title: 'Финанси', cols: [['balance', 'Неплатено / предплатено'], ['price', 'Цена / почистване'], ['share', 'Дял от приходите'], ['leave', 'Приход, ако си тръгне'], ['margin', 'Марж'], ['target', 'Цена за целевия марж'], ['pay', 'Предпочита да плаща']] },
   { id: 'work', title: 'Работа', cols: [['service', 'Услуга'], ['schedule', 'Честота и график'], ['tplan', 'Време (план)'], ['treal', 'Време (реално)'], ['people', 'Хигиенисти']] },
   { id: 'contract', title: 'Договор', cols: [['contract', 'Договор']] },
   { id: 'place', title: 'Обект', cols: [['address', 'Адрес'], ['access', 'Достъп']] },
@@ -3466,6 +3497,7 @@ function renderClients() {
       price: [e?.perVisit ? `<b>${eur(e.perVisit)}</b>${p.price_model !== 'visit' ? `<small>${eur(Number(p.price))} ${PRICE_MODEL[p.price_model]}</small>` : ''}` : dash, 'num'],
       share: [shareBarHTML(cEcon.revenue, total), 'c-bar'],
       leave: [leaveBarHTML(cEcon.revenue, total), 'c-bar'],
+      target: [p ? priceTargetHTML(p, e, hoursPlan) : dash, 'c-target'],
       margin: [p ? `${mcls ? `<span class="mflag ${mcls}" title="${H.label}">${ic('alert')} ${mcls === 'm-bad' ? 'Лош клиент' : 'Слаб марж'}</span>` : ''}${marginMeterHTML(margin, `по план · ${fmtHM(hoursPlan)}`)}` : dash, 'c-margin'],
       pay: [p ? `<span class="mchip ${p.invoice ? 'm-invoice' : ''}">${esc(PAY_METHOD[p.payment_method] || '')}</span><small>${p.invoice ? 'иска фактура' : 'без фактура'}</small>` : dash, ''],
       service: [p ? `<div class="svc">${esc(SERVICE[p.service_type || 'regular'])}</div>` : dash, ''],
@@ -4296,7 +4328,7 @@ const viberHref = (n) => { let d = String(n || '').replace(/[^\d+]/g, ''); if (d
 let sEditing = null;
 
 /* ======================= Finances ======================= */
-const FIN = { social: 190, accounting: 50, solutions: 30, corpTax: 10, divTax: 5, loadH: 60, matPerHour: 1, owners: [{ name: 'Вихрен', pct: 51 }, { name: 'Кристиян', pct: 49 }] };
+const FIN = { social: 190, accounting: 50, solutions: 30, corpTax: 10, divTax: 5, loadH: 60, matPerHour: 1, targetMargin: 30, owners: [{ name: 'Вихрен', pct: 51 }, { name: 'Кристиян', pct: 49 }] };
 const EXP_CAT = { materials: 'Материали (кърпи, микрофибър…)', supplies: 'Препарати', transport: 'Транспорт / гориво', equipment: 'Оборудване', marketing: 'Реклама', rent: 'Наем', fees: 'Такси и банка', other: 'Друго' };
 const canFinance = () => ['owner', 'accountant'].includes(me?.role) && me?.status === 'active';
 function applyFinanceSettings(v) {
@@ -4869,6 +4901,7 @@ function renderFinances() {
           <div class="field"><label>Препарати / мес (€)</label><input class="input" name="solutions" type="number" min="0" step="1" value="${FIN.solutions}"></div>
           <div class="field"><label>Натоварване ч / мес</label><input class="input" name="loadH" type="number" min="1" step="1" value="${FIN.loadH}"></div>
           <div class="field"><label>Материали €/ч (оценка)</label><input class="input" name="matPerHour" type="number" min="0" step="0.1" value="${FIN.matPerHour}"></div>
+          <div class="field"><label>Целеви марж на клиент %</label><input class="input" name="targetMargin" type="number" min="0" max="90" step="1" value="${FIN.targetMargin ?? 30}"></div>
           <div class="field"><label>Корпоративен данък %</label><input class="input" name="corpTax" type="number" min="0" step="0.5" value="${FIN.corpTax}"></div>
           <div class="field"><label>Дивидентен данък %</label><input class="input" name="divTax" type="number" min="0" step="0.5" value="${FIN.divTax}"></div>
           ${(FIN.owners || []).map((o, i) => `<div class="field"><label>Дял на ${esc(o.name)} %</label><input class="input" name="own${i}" type="number" min="0" max="100" step="1" value="${o.pct}"></div>`).join('')}
@@ -4883,7 +4916,7 @@ function renderFinances() {
     const f = e.target, n = (k) => Math.max(0, Number(String(f[k].value).replace(',', '.')) || 0);
     const owners = (FIN.owners || []).map((o, i) => ({ ...o, pct: n('own' + i) }));
     if (Math.round(owners.reduce((t, o) => t + o.pct, 0)) !== 100) return toast('Дяловете на собствениците трябва да са общо 100%.');
-    const value = { ...FIN, social: n('social'), accounting: n('accounting'), solutions: n('solutions'), loadH: Math.max(1, n('loadH')), matPerHour: n('matPerHour'), corpTax: n('corpTax'), divTax: n('divTax'), owners };
+    const value = { ...FIN, social: n('social'), accounting: n('accounting'), solutions: n('solutions'), loadH: Math.max(1, n('loadH')), matPerHour: n('matPerHour'), targetMargin: Math.min(90, n('targetMargin')), corpTax: n('corpTax'), divTax: n('divTax'), owners };
     const btn = f.querySelector('button'); busy(btn, true, 'Запазване…');
     const { error } = await supabase.from('app_settings').upsert({ key: 'finance', value, updated_at: new Date().toISOString() });
     busy(btn, false);
