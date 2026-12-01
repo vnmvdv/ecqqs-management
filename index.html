@@ -980,6 +980,9 @@
   dialog.sheet.confirm { width: min(420px, calc(100vw - 32px)); margin: auto; }
   @media (max-width: 560px) { dialog.sheet.confirm { width: calc(100vw - 32px); margin: auto; border: 1px solid var(--ink); box-shadow: var(--shadow-card); } }
   dialog.sheet.confirm .actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .ch-opts { display: grid; gap: 8px; }
+  .ch-opts .btn { width: 100%; justify-content: center; }
+  .ch-cancel { display: block; width: 100%; margin-top: 10px; padding: 10px; background: none; border: 0; font: inherit; font-family: var(--font-ui); font-size: 14px; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
   .sf-quick .sq-del { margin-left: auto; color: var(--accent); border-color: var(--accent); }
   .sf-quick .sq-del:hover { background: var(--accent); color: #fff; }
 
@@ -1462,7 +1465,7 @@
         </div>
       </button>
       <button class="btn secondary" id="logout-btn">Изход</button>
-      <div class="version">v0.50 — карта: OpenStreetMap</div>
+      <div class="version">v0.51 — календар: влачене и пускане</div>
     </div>
   </aside>
 
@@ -1758,6 +1761,15 @@
       <button class="btn secondary" type="button" id="cf-cancel"><span class="label">Отказ</span></button>
       <button class="btn danger" type="button" id="cf-ok"><span class="label">Изтрий</span></button>
     </div>
+  </div>
+</dialog>
+
+<dialog class="sheet confirm choice" id="dlg-choice" aria-labelledby="ch-title">
+  <div class="sheet-inner">
+    <h2 id="ch-title"></h2>
+    <p class="lead" id="ch-text"></p>
+    <div class="ch-opts" id="ch-opts"></div>
+    <button class="ch-cancel" type="button" id="ch-cancel"><span class="label">Отказ</span></button>
   </div>
 </dialog>
 
@@ -2784,8 +2796,8 @@ function rowToEvent(r) {
   if (rec.byweekday?.length) rr.byweekday = rec.byweekday;
   if (rec.until) rr.until = rec.until + (r.all_day ? '' : 'T23:59:59');
   const durMs = end - start;
-  return { ...base, groupId: r.id, rrule: rr, duration: r.all_day ? { days: Math.max(1, Math.round(durMs / 86400000)) } : { milliseconds: durMs },
-    exdate: r.exdates || [], editable: false };
+  return { ...base, rrule: rr, duration: r.all_day ? { days: Math.max(1, Math.round(durMs / 86400000)) } : { milliseconds: durMs },
+    exdate: r.exdates || [], editable: canManageCal() };
 }
 
 function filterRows(rows) {
@@ -2987,13 +2999,105 @@ async function teardownCalendar() {
   if (calendar) { calendar.destroy(); calendar = null; }
 }
 
+/* Drag & drop / resize in the calendar (like Google Calendar). For a repeating series we ask:
+   only this one, this and the following, or all of them. A cleaning series linked to a property also updates that property's schedule. */
+const WD_ORDER = ['mo', 'tu', 'we', 'th', 'fr', 'sa', 'su'];
+const dayDiff = (a, b) => Math.round((fromLocal(ymd(b)) - fromLocal(ymd(a))) / 86400000);
+const shiftDays = (days, n) => (days || []).map((d) => WD_ORDER[(((WD_ORDER.indexOf(d) + n) % 7) + 7) % 7]);
+// same calendar shift for any date: move by `dd` days and take the time of day from `t`
+const withTime = (d, dd, t) => { const x = addDays(d, dd); x.setHours(t.getHours(), t.getMinutes(), 0, 0); return x; };
+const occKey = (row, d) => (row.all_day ? ymd(d) : localISO(d));
+
+async function copyAssignees(fromId, toId) {
+  const { data } = await supabase.from('event_assignees').select('user_id').eq('event_id', fromId);
+  if (data?.length) { const { error } = await supabase.from('event_assignees').insert(data.map((a) => ({ event_id: toId, user_id: a.user_id }))); if (error) throw error; }
+}
+// keep a property's schedule in step with its calendar series
+async function syncPropAfterMove(row, mode, { start, end, byweekday, newId }) {
+  if (!row.property_id) return;
+  const { data: p } = await supabase.from('properties').select('id,schedule,schedule_event_id').eq('id', row.property_id).maybeSingle();
+  if (!p || !p.schedule || p.schedule_event_id !== row.id) return;
+  const sch = { ...p.schedule, start_time: hm(start), end_time: hm(end) };
+  if (byweekday) sch.byweekday = byweekday;
+  if (mode !== 'this' || !row.recurrence) sch.start_date = ymd(start);
+  const upd = { schedule: sch }; if (newId) upd.schedule_event_id = newId;
+  const { error } = await supabase.from('properties').update(upd).eq('id', p.id); if (error) throw error;
+}
+
+function choiceDialog({ title, text = '', options }) {
+  return new Promise((resolve) => {
+    const d = $('dlg-choice');
+    $('ch-title').textContent = title; $('ch-text').textContent = text; $('ch-text').hidden = !text;
+    const box = $('ch-opts'); box.innerHTML = '';
+    let done = false;
+    const finish = (v) => { if (done) return; done = true; d.close(); resolve(v); };
+    options.forEach((o, i) => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = i === 0 ? 'btn' : 'btn secondary';
+      b.innerHTML = `<span class="label">${esc(o.label)}</span>`; b.onclick = () => finish(o.value); box.appendChild(b);
+    });
+    $('ch-cancel').onclick = () => finish(null);
+    d.onclose = () => finish(null);
+    d.onclick = (e) => { if (e.target === d) finish(null); };
+    d.showModal();
+  });
+}
+
 async function moveEvent(info) {
-  const ev = info.event;
+  const ev = info.event, row = ev.extendedProps.row;
+  const oldStart = info.oldEvent.start;
   let start = ev.start, end = ev.end;
-  if (!end) end = ev.allDay ? addDays(start, 1) : new Date(start.getTime() + 3600000);
-  const { error } = await supabase.from('events').update({ start_at: start.toISOString(), end_at: end.toISOString(), all_day: ev.allDay }).eq('id', ev.id);
-  if (error) { info.revert(); toast('Неуспешно преместване: ' + authMessage(error)); }
-  else toast('Събитието е преместено.');
+  if (!end) end = ev.allDay ? addDays(start, 1) : new Date(start.getTime() + (info.oldEvent.end ? info.oldEvent.end - oldStart : 3600000));
+  const allDayChanged = ev.allDay !== row.all_day;
+  try {
+    if (!row.recurrence) {
+      const { error } = await supabase.from('events').update({ start_at: start.toISOString(), end_at: end.toISOString(), all_day: ev.allDay }).eq('id', row.id);
+      if (error) throw error;
+      if (!ev.allDay) await syncPropAfterMove(row, 'all', { start, end });
+      toast('Събитието е преместено.'); return;
+    }
+    const when = ev.allDay ? fmtDate(start) : `${fmtDate(start)}, ${fmtTime(start)}–${fmtTime(end)}`;
+    const isFirst = Math.abs(new Date(row.start_at) - oldStart) < 60000;
+    const opts = [{ value: 'this', label: 'Само това' }];
+    if (!isFirst) opts.push({ value: 'following', label: 'Това и следващите' });
+    opts.push({ value: 'all', label: 'Всички в поредицата' });
+    const mode = allDayChanged ? 'this' : await choiceDialog({ title: 'Преместване на повтарящо се събитие', text: `Ново време: ${when}. Кои повторения да преместим?`, options: opts });
+    if (!mode) { info.revert(); return; }
+    const dd = dayDiff(oldStart, start);
+    const base = { title: row.title, description: row.description, location: row.location, color: row.color, property_id: row.property_id, all_day: ev.allDay };
+
+    if (mode === 'this') {
+      // skip this date in the series and add a one-off copy at the new time
+      const { error: e1 } = await supabase.from('events').update({ exdates: [...(row.exdates || []), occKey(row, oldStart)] }).eq('id', row.id); if (e1) throw e1;
+      const { data, error: e2 } = await supabase.from('events').insert({ ...base, start_at: start.toISOString(), end_at: end.toISOString(), recurrence: null }).select('id').single(); if (e2) throw e2;
+      await copyAssignees(row.id, data.id);
+      toast('Преместено е само това повторение.');
+    } else {
+      const rec = { ...row.recurrence };
+      if (rec.byweekday?.length && dd) rec.byweekday = shiftDays(rec.byweekday, dd);
+      const dur = end - start;
+      // skipped dates move together with the series
+      const shiftEx = (list) => (list || []).map((k) => { const d = row.all_day ? fromLocal(k) : fromLocal(k.slice(0, 10), k.slice(11, 16)); return occKey(row, row.all_day ? addDays(d, dd) : withTime(d, dd, start)); });
+      if (mode === 'all') {
+        const s0 = withTime(new Date(row.start_at), dd, start);
+        const { error } = await supabase.from('events').update({ start_at: s0.toISOString(), end_at: new Date(s0.getTime() + dur).toISOString(), recurrence: rec, exdates: shiftEx(row.exdates) }).eq('id', row.id);
+        if (error) throw error;
+        if (!ev.allDay) await syncPropAfterMove(row, 'all', { start: s0, end: new Date(s0.getTime() + dur), byweekday: rec.byweekday });
+        toast('Цялата поредица е преместена.');
+      } else {
+        // end the old series the day before, start a new one from this occurrence
+        const until = ymd(addDays(oldStart, -1));
+        const later = (row.exdates || []).filter((k) => k.slice(0, 10) >= ymd(oldStart));
+        const { error: e1 } = await supabase.from('events').update({ recurrence: { ...row.recurrence, until }, exdates: (row.exdates || []).filter((k) => !later.includes(k)) }).eq('id', row.id); if (e1) throw e1;
+        const { data, error: e2 } = await supabase.from('events').insert({ ...base, start_at: start.toISOString(), end_at: end.toISOString(), recurrence: rec, exdates: shiftEx(later) }).select('id').single(); if (e2) throw e2;
+        await copyAssignees(row.id, data.id);
+        if (!ev.allDay) await syncPropAfterMove(row, 'following', { start, end, byweekday: rec.byweekday, newId: data.id });
+        toast('Това и следващите повторения са преместени.');
+      }
+    }
+    calendar?.refetchEvents();
+  } catch (err) {
+    info.revert(); toast('Неуспешно преместване: ' + authMessage(err));
+  }
 }
 
 /* --- recurrence description --- */
