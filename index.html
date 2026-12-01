@@ -684,6 +684,24 @@
   .av-add .input { min-height: 40px; padding: 8px 10px; }
   .pay-total { margin-bottom: 8px; font-size: 14px; }
   .pays-search { margin: 0 0 12px; }
+  .rq-mark { margin-top: 4px; display: inline-block; }
+  .pe-actions { display: flex; justify-content: space-between; gap: 10px; }
+  .rq-list { display: grid; gap: 12px; }
+  .rq-card { padding: 14px 16px; }
+  .rq-card.pending { border-left: 4px solid var(--warn); }
+  .rq-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 15px; }
+  .rq-sub { color: var(--muted); font-size: 12.5px; margin-top: 3px; }
+  .rq-diff { margin: 10px 0 4px; display: grid; gap: 4px; font-size: 14px; }
+  .rq-diff span { display: inline-block; min-width: 72px; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+  .rq-diff s { color: var(--muted); }
+  .rq-diff .rq-del { text-decoration: line-through; color: var(--danger, #c00); }
+  .rq-reason { margin-top: 8px; padding: 8px 10px; background: var(--paper-2, rgba(0,0,0,.03)); border: 1px solid var(--rule); font-size: 14px; }
+  .rq-reason span { display: block; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 2px; }
+  .rq-act { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+  .rq-act .btn { width: auto; }
+  .badge.rq-approved { border-color: var(--ok); color: var(--ok); }
+  .badge.rq-rejected { border-color: var(--accent); color: var(--accent); }
+  .rq-log.delete b { color: var(--accent); }
   .pays-stats { grid-template-columns: repeat(3, 1fr); margin: 4px 0 18px; }
   @media (max-width: 560px) { .pays-stats { grid-template-columns: 1fr; } }
   .pays-grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 28px; align-items: start; }
@@ -1480,7 +1498,7 @@
         </div>
       </button>
       <button class="btn secondary" id="logout-btn">Изход</button>
-      <div class="version">v0.53 — плащанията са във Финанси</div>
+      <div class="version">v0.54 — заявки и история на плащанията</div>
     </div>
   </aside>
 
@@ -1577,6 +1595,17 @@
       <div id="f-pays" hidden></div>
       <div id="f-exp" hidden></div>
       <div id="f-goal" hidden></div>
+    </section>
+
+    <!-- Requests -->
+    <section class="sec" id="sec-requests" hidden>
+      <header><h1>Заявки</h1></header>
+      <div class="sf-tabs f-tabs" role="tablist" style="grid-template-columns:1fr 1fr 1fr">
+        <button type="button" role="tab" class="sf-tab active" data-rtab="pending" aria-selected="true">Чакащи</button>
+        <button type="button" role="tab" class="sf-tab" data-rtab="done" aria-selected="false">Обработени</button>
+        <button type="button" role="tab" class="sf-tab" data-rtab="log" aria-selected="false">История на плащанията</button>
+      </div>
+      <div id="rq-body"></div>
     </section>
 
     <!-- Users -->
@@ -1778,6 +1807,31 @@
       <button class="btn secondary" type="button" id="cf-cancel"><span class="label">Отказ</span></button>
       <button class="btn danger" type="button" id="cf-ok"><span class="label">Изтрий</span></button>
     </div>
+  </div>
+</dialog>
+
+<dialog class="sheet" id="dlg-payedit" aria-labelledby="pe-title">
+  <div class="sheet-inner">
+    <button class="x" data-close aria-label="Затвори">×</button>
+    <h2 id="pe-title">Промяна на плащане</h2>
+    <p class="lead" id="pe-lead"></p>
+    <form id="pe-form" novalidate>
+      <div class="two">
+        <div class="field"><label>Сума (€)</label><input class="input" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal"></div>
+        <div class="field"><label>Дата</label><input class="input" name="paid_on" type="date"></div>
+      </div>
+      <div class="two">
+        <div class="field"><label>Начин</label><select class="input" name="method"></select></div>
+        <div class="field"><label>Обект</label><select class="input" name="property_id"></select></div>
+      </div>
+      <div class="field"><label>Бележка</label><input class="input" name="note" autocomplete="off"></div>
+      <div class="field"><label id="pe-reason-l">Причина за промяната</label><textarea class="input" name="reason" rows="2" placeholder="напр. грешно въведена сума — клиентът плати 120 €, не 1200 €"></textarea></div>
+      <div id="pe-alert" role="alert"></div>
+      <div class="actions pe-actions">
+        <button class="btn ghost-danger" type="button" id="pe-del"><span class="label">Изтрий</span></button>
+        <button class="btn" type="submit" id="pe-save"><span class="label">Запази</span></button>
+      </div>
+    </form>
   </div>
 </dialog>
 
@@ -2273,7 +2327,8 @@ const SECTIONS = [
   { id: 'dashboard', label: 'Табло', roles: null },
   { id: 'calendar', label: 'Календар', roles: ['owner', 'manager', 'cleaner'] },
   { id: 'clients', label: 'Клиенти', roles: ['owner', 'manager', 'accountant'] },
-  { id: 'finances', label: 'Финанси', roles: ['owner', 'accountant'] },
+  { id: 'finances', label: 'Финанси', roles: ['owner', 'manager', 'accountant'] },
+  { id: 'requests', label: 'Заявки', roles: ['owner', 'manager', 'accountant'] },
   { id: 'staff', label: 'Персонал', labelFor: { cleaner: 'Моето досие' }, roles: ['owner', 'manager', 'cleaner'] },
   { id: 'users', label: 'Потребители', roles: ['owner', 'manager'] },
 ];
@@ -2332,6 +2387,7 @@ function go(id) {
   if (id === 'calendar') showCalendar();
   if (id === 'clients') loadClients();
   if (id === 'finances') loadFinances();
+  if (id === 'requests') loadRequests();
   window.scrollTo({ top: 0 });
 }
 
@@ -2382,6 +2438,7 @@ async function enterApp(session) {
   loadFinanceSettings();
   go(ls.get(SECTION_KEY) || 'dashboard');
   if (['owner', 'manager'].includes(me?.role)) refreshPendingBadge();
+  refreshRequestBadge();
 }
 
 $('logout-btn').addEventListener('click', async () => {
@@ -2410,7 +2467,17 @@ async function refreshPendingBadge() {
   const { count } = await supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('status', 'pending').eq('is_dev', false);
   const badge = document.querySelector('#nav button[data-section="users"] .navcount');
   if (badge) { badge.textContent = count || ''; badge.hidden = !count; }
-  $('menu-dot').hidden = !count;
+  usersPending = count || 0; $('menu-dot').hidden = !(usersPending || reqPending);
+}
+let usersPending = 0, reqPending = 0;
+// owners + accountant: number of requests waiting for a decision
+async function refreshRequestBadge() {
+  if (!['owner', 'accountant'].includes(me?.role)) return;
+  const { count } = await supabase.from('requests').select('id', { count: 'exact', head: true }).eq('status', 'pending');
+  reqPending = count || 0;
+  const badge = document.querySelector('#nav button[data-section="requests"] .navcount');
+  if (badge) { badge.textContent = reqPending || ''; badge.hidden = !reqPending; }
+  $('menu-dot').hidden = !(usersPending || reqPending);
 }
 
 async function loadUsers() {
@@ -3841,7 +3908,7 @@ function renderClientFile(root, c, manage, tab = 'sum') {
     </div>
     <div class="sf-pane" data-pane="pays" ${tab === 'pays' ? '' : 'hidden'}>
       <div class="sf-stats" data-k="balstats"></div>
-      ${['owner', 'accountant'].includes(me?.role) ? `<div class="actions" style="margin:0 0 14px"><button class="btn" type="button" data-act="pay-in-fin"><span class="label">${ic('plus')} Добави плащане</span></button></div>
+      ${['owner', 'manager', 'accountant'].includes(me?.role) ? `<div class="actions" style="margin:0 0 14px"><button class="btn" type="button" data-act="pay-in-fin"><span class="label">${ic('plus')} Добави плащане</span></button></div>
       <p class="note" style="margin-top:-6px">Плащанията се въвеждат във <b>Финанси → Плащания</b>.</p>` : ''}
       <div data-k="cpaylist"><div class="empty">Зареждане…</div></div>
     </div>
@@ -3934,7 +4001,154 @@ async function deleteClient(root, c) {
 }
 
 /* ---------- Clients → Плащания: who owes what, record a payment in two taps, latest payments ---------- */
-let paysRecent = null, paysQuery = '', paysPreset = null;
+let paysRecent = null, paysQuery = '', paysPreset = null, paysPendingIds = new Set();
+const canDecide = () => ['owner', 'accountant'].includes(me?.role) && me?.status === 'active';
+const shortWho = (id) => (id === currentUserId ? 'вие' : (dirName(id) || 'служител'));
+const whoAdded = (x) => (x.created_by ? ` · въведено от ${esc(shortWho(x.created_by))}` : '') + (x.updated_at ? ` · променено ${new Date(x.updated_at).toLocaleDateString('bg-BG')}` : '');
+
+/* Edit / delete a client payment. Owners + accountant: directly (kept in the history).
+   Managers: a correction request that an owner or the accountant approves in Заявки. */
+let peCur = null;
+function openPayEdit(x, c) {
+  peCur = { x, c };
+  const f = $('pe-form'), direct = canDecide();
+  $('pe-title').textContent = direct ? 'Промяна на плащане' : 'Заявка за корекция';
+  $('pe-lead').textContent = `${c?.name || 'Клиент'} · ${eur(x.amount)} от ${fmtD(x.paid_on)}` + (direct ? '' : ' — промяната ще влезе в сила след одобрение от собственик или счетоводител.');
+  f.amount.value = x.amount; f.paid_on.value = x.paid_on; f.note.value = x.note || ''; f.reason.value = '';
+  f.method.innerHTML = Object.entries(PAY_METHOD).map(([k, l]) => `<option value="${k}">${l}</option>`).join(''); f.method.value = x.method;
+  f.property_id.innerHTML = '<option value="">— общо —</option>' + (c?.properties || []).map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join(''); f.property_id.value = x.property_id || '';
+  $('pe-reason-l').textContent = direct ? 'Причина (по желание)' : 'Причина за промяната *';
+  $('pe-save').querySelector('.label').textContent = direct ? 'Запази' : 'Изпрати за одобрение';
+  $('pe-del').querySelector('.label').textContent = direct ? 'Изтрий' : 'Поискай изтриване';
+  $('pe-del').dataset.armed = ''; $('pe-del').className = 'btn ghost-danger';
+  setAlert('pe-alert');
+  if (paysPendingIds.has(x.id)) setAlert('pe-alert', 'info', 'За това плащане вече има чакаща заявка.');
+  $('dlg-payedit').showModal();
+}
+const peValues = () => { const f = $('pe-form'); return { amount: Number(String(f.amount.value).replace(',', '.')), paid_on: f.paid_on.value, method: f.method.value, property_id: f.property_id.value || null, note: f.note.value.trim() || null }; };
+const pickPay = (x) => ({ amount: Number(x.amount), paid_on: x.paid_on, method: x.method, property_id: x.property_id || null, note: x.note || null });
+let peAfter = null;
+async function afterPayChange(msg) {
+  $('dlg-payedit').close(); toast(msg);
+  if (peAfter) { const f = peAfter; peAfter = null; setTimeout(f, 300); }
+  await loadBalances(); if (!$('f-pays').hidden) await renderPays(true); renderClientsQuiet(); refreshFinQuiet(); refreshRequestBadge();
+  if (!$('sec-requests').hidden) renderRequests();
+}
+$('pe-form').addEventListener('submit', async (e) => {
+  e.preventDefault(); if (!peCur) return;
+  const { x, c } = peCur, v = peValues(), reason = $('pe-form').reason.value.trim();
+  if (!(v.amount > 0)) return setAlert('pe-alert', 'error', 'Въведете сума.');
+  if (!v.paid_on) return setAlert('pe-alert', 'error', 'Изберете дата.');
+  const before = pickPay(x);
+  const changed = Object.keys(v).filter((k) => String(v[k] ?? '') !== String(before[k] ?? ''));
+  if (!changed.length) return setAlert('pe-alert', 'info', 'Няма промени.');
+  const btn = $('pe-save'); busy(btn, true, 'Запазване…');
+  let error;
+  if (canDecide()) ({ error } = await supabase.from('client_payments').update(v).eq('id', x.id));
+  else {
+    if (!reason) { busy(btn, false); return setAlert('pe-alert', 'error', 'Напишете причина за промяната.'); }
+    ({ error } = await supabase.from('requests').insert({ kind: 'payment_edit', target_id: x.id, client_id: x.client_id, before, payload: v, reason }));
+  }
+  busy(btn, false);
+  if (error) return setAlert('pe-alert', 'error', authMessage(error));
+  afterPayChange(canDecide() ? 'Плащането е променено.' : 'Заявката е изпратена за одобрение.');
+});
+$('pe-del').addEventListener('click', async () => {
+  if (!peCur) return;
+  const { x } = peCur, reason = $('pe-form').reason.value.trim(), b = $('pe-del');
+  if (!canDecide() && !reason) return setAlert('pe-alert', 'error', 'Напишете причина, за да поискате изтриване.');
+  if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.className = 'btn danger'; b.querySelector('.label').textContent = canDecide() ? 'Потвърди изтриване' : 'Потвърди заявката'; return; }
+  busy(b, true, '…');
+  const { error } = canDecide()
+    ? await supabase.from('client_payments').delete().eq('id', x.id)
+    : await supabase.from('requests').insert({ kind: 'payment_delete', target_id: x.id, client_id: x.client_id, before: pickPay(x), payload: null, reason });
+  busy(b, false);
+  if (error) return setAlert('pe-alert', 'error', authMessage(error));
+  afterPayChange(canDecide() ? 'Плащането е изтрито (остава в историята).' : 'Заявката за изтриване е изпратена.');
+});
+
+/* ======================= Заявки (requests waiting for approval) ======================= */
+let rqTab = 'pending';
+const RQ_KIND = { payment_edit: 'Корекция на плащане', payment_delete: 'Изтриване на плащане', move_cleaning: 'Преместване на почистване', skip_cleaning: 'Пропуснато почистване' };
+const RQ_STATUS = { pending: 'Чака', approved: 'Одобрена', rejected: 'Отказана', cancelled: 'Оттеглена' };
+const PAY_FIELD = { amount: 'Сума', paid_on: 'Дата', method: 'Начин', property_id: 'Обект', note: 'Бележка' };
+document.querySelectorAll('[data-rtab]').forEach((t) => t.addEventListener('click', () => {
+  rqTab = t.dataset.rtab;
+  document.querySelectorAll('[data-rtab]').forEach((x) => { x.classList.toggle('active', x === t); x.setAttribute('aria-selected', String(x === t)); });
+  renderRequests();
+}));
+async function loadRequests() {
+  if (!clients.length) { const { data } = await supabase.from('clients').select('*, properties(*, property_staff(user_id))').order('name'); clients = data || []; }
+  if (!staffDir) await loadStaffDir();
+  renderRequests();
+}
+function payFieldText(k, v, c) {
+  if (v === null || v === undefined || v === '') return '—';
+  if (k === 'amount') return eur(v);
+  if (k === 'paid_on') return fmtD(v);
+  if (k === 'method') return PAY_METHOD[v] || v;
+  if (k === 'property_id') return (c?.properties || []).find((p) => p.id === v)?.name || 'обект';
+  return String(v);
+}
+function payDiffHTML(before, after, c) {
+  if (!after) return `<div class="rq-diff"><div class="rq-del">${eur(before?.amount)} · ${fmtD(before?.paid_on)} · ${esc(PAY_METHOD[before?.method] || '')}${before?.note ? ' · ' + esc(before.note) : ''}</div></div>`;
+  const keys = Object.keys(PAY_FIELD).filter((k) => String(before?.[k] ?? '') !== String(after?.[k] ?? ''));
+  return `<div class="rq-diff">${keys.map((k) => `<div><span>${PAY_FIELD[k]}</span><s>${esc(payFieldText(k, before?.[k], c))}</s> → <b>${esc(payFieldText(k, after?.[k], c))}</b></div>`).join('') || '<div class="dim">без промяна</div>'}</div>`;
+}
+async function renderRequests() {
+  const box = $('rq-body'); box.innerHTML = '<div class="empty">Зареждане…</div>';
+  const byId = Object.fromEntries(clients.map((c) => [c.id, c]));
+  const when = (t) => new Date(t).toLocaleString('bg-BG', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  if (rqTab === 'log') {
+    if (!['owner', 'manager', 'accountant'].includes(me?.role)) { box.innerHTML = ''; return; }
+    const { data, error } = await supabase.from('payment_history').select('*').order('at', { ascending: false }).limit(150);
+    if (error) { box.innerHTML = `<div class="empty">${esc(authMessage(error))}</div>`; return; }
+    const ACT = { insert: 'Въведено', update: 'Променено', delete: 'Изтрито' };
+    box.innerHTML = (data || []).length ? `<div class="pay-list">${data.map((h) => { const c = byId[h.client_id];
+      return `<div class="pay-row rq-log ${h.action}"><div><b>${ACT[h.action]}</b> · ${esc(c?.name || '—')}${h.request_id ? ' <span class="badge">по заявка</span>' : ''}
+        ${h.action === 'update' ? payDiffHTML(h.old, h.new, c) : `<small>${eur((h.new || h.old)?.amount)} · ${fmtD((h.new || h.old)?.paid_on)} · ${esc(PAY_METHOD[(h.new || h.old)?.method] || '')}${(h.new || h.old)?.note ? ' · ' + esc((h.new || h.old).note) : ''}</small>`}
+        <small>${when(h.at)} · ${esc(h.by_user ? shortWho(h.by_user) : 'система')}</small></div></div>`; }).join('')}</div>`
+      : '<div class="empty">Още няма записи.</div>';
+    return;
+  }
+  let q = supabase.from('requests').select('*').order('created_at', { ascending: false });
+  q = rqTab === 'pending' ? q.eq('status', 'pending') : q.neq('status', 'pending').limit(100);
+  const { data, error } = await q;
+  if (error) { box.innerHTML = `<div class="empty">${esc(authMessage(error))}</div>`; return; }
+  const rows = data || [];
+  if (rqTab === 'pending') refreshRequestBadge();
+  const intro = rqTab === 'pending' ? `<p class="note">${canDecide() ? 'Заявки, които чакат вашето одобрение. Одобрената промяна се прилага веднага и остава в историята.' : 'Вашите заявки, които чакат одобрение от собственик или счетоводител.'}</p>` : '';
+  box.innerHTML = intro + (rows.length ? `<div class="rq-list">${rows.map((r) => { const c = byId[r.client_id];
+    return `<div class="card rq-card ${r.status}">
+      <div class="rq-top"><b>${esc(RQ_KIND[r.kind] || r.kind)}</b>${r.status !== 'pending' ? `<span class="badge rq-${r.status}">${RQ_STATUS[r.status]}</span>` : ''}</div>
+      <div class="rq-sub">${esc(c?.name || '')} · от ${esc(shortWho(r.created_by))} · ${when(r.created_at)}</div>
+      ${r.kind.startsWith('payment') ? payDiffHTML(r.before, r.kind === 'payment_delete' ? null : r.payload, c) : ''}
+      <div class="rq-reason"><span>Причина</span>${esc(r.reason)}</div>
+      ${r.decided_at ? `<div class="rq-sub">${RQ_STATUS[r.status]} от ${esc(r.decided_by ? shortWho(r.decided_by) : r.created_by === currentUserId ? 'вас' : '—')} · ${when(r.decided_at)}${r.decision_note ? ' · „' + esc(r.decision_note) + '“' : ''}</div>` : ''}
+      ${r.status === 'pending' ? `<div class="rq-act">
+        ${canDecide() ? `<button class="btn secondary" type="button" data-rq-no="${r.id}"><span class="label">Откажи</span></button><button class="btn" type="button" data-rq-ok="${r.id}"><span class="label">${ic('check')} Одобри</span></button>` : ''}
+        ${r.created_by === currentUserId && !canDecide() ? `<button class="btn secondary" type="button" data-rq-cancel="${r.id}"><span class="label">Оттегли</span></button>` : ''}
+      </div>` : ''}
+    </div>`; }).join('')}</div>`
+    : `<div class="empty">${rqTab === 'pending' ? 'Няма чакащи заявки.' : 'Няма обработени заявки.'}</div>`);
+  const decide = async (id, ok, b) => {
+    let note = null;
+    if (!ok) { note = prompt('Причина за отказа (по желание):', ''); if (note === null) return; }
+    busy(b, true, '…');
+    const { error: e2 } = await supabase.rpc('decide_request', { p_id: id, p_approve: ok, p_note: note });
+    busy(b, false);
+    if (e2) return toast(authMessage(e2));
+    toast(ok ? 'Заявката е одобрена.' : 'Заявката е отказана.');
+    paysRecent = null; await loadBalances(); renderClientsQuiet(); refreshFinQuiet(); renderRequests();
+  };
+  box.querySelectorAll('[data-rq-ok]').forEach((b) => b.addEventListener('click', () => decide(b.dataset.rqOk, true, b)));
+  box.querySelectorAll('[data-rq-no]').forEach((b) => b.addEventListener('click', () => decide(b.dataset.rqNo, false, b)));
+  box.querySelectorAll('[data-rq-cancel]').forEach((b) => b.addEventListener('click', async () => {
+    const { error: e3 } = await supabase.from('requests').update({ status: 'cancelled' }).eq('id', b.dataset.rqCancel);
+    if (e3) return toast(authMessage(e3));
+    toast('Заявката е оттеглена.'); renderRequests();
+  }));
+}
 async function openPaysTab(clientId) {
   if (clientId) paysPreset = clientId;
   if (finTab !== 'pay') { document.querySelector('[data-ftab="pay"]').click(); return; }
@@ -3947,7 +4161,10 @@ async function renderPays(refetch = false) {
   if (refetch || !paysRecent) {
     if (!paysRecent) box.innerHTML = '<div class="empty">Зареждане…</div>';
     const since = ymd(addDays(new Date(), -120));
-    const { data, error } = await supabase.from('client_payments').select('id,client_id,property_id,amount,paid_on,method,note,created_at').gte('paid_on', since).order('paid_on', { ascending: false }).order('created_at', { ascending: false });
+    if (!staffDir) await loadStaffDir();
+    const { data: pend } = await supabase.from('requests').select('target_id').eq('status', 'pending').in('kind', ['payment_edit', 'payment_delete']);
+    paysPendingIds = new Set((pend || []).map((r) => r.target_id));
+    const { data, error } = await supabase.from('client_payments').select('id,client_id,property_id,amount,paid_on,method,note,created_at,created_by,updated_at,updated_by').gte('paid_on', since).order('paid_on', { ascending: false }).order('created_at', { ascending: false });
     if (error) { box.innerHTML = `<div class="empty">${esc(authMessage(error))}</div>`; return; }
     paysRecent = data || [];
   }
@@ -3992,8 +4209,8 @@ async function renderPays(refetch = false) {
           <div class="actions"><button class="btn" type="submit"><span class="label">${ic('plus')} Добави плащане</span></button></div>
         </form>
         <h3 class="pays-h">Последни плащания</h3>
-        ${recent.length ? `<div class="pay-list">${recent.map((x) => `<div class="pay-row"><div><b>${eur(x.amount)}</b> · ${esc(byId[x.client_id]?.name || '—')}<small>${fmtD(x.paid_on)} · ${esc(PAY_METHOD[x.method] || x.method)}${propName(x) ? ' · ' + esc(propName(x)) : ''}${x.note ? ' · ' + esc(x.note) : ''}</small></div>
-          ${isOwner() ? `<button type="button" class="sq-btn sm" data-delp="${x.id}" title="Изтрий" aria-label="Изтрий плащането">${ic('trash')}</button>` : ''}</div>`).join('')}</div>`
+        ${recent.length ? `<div class="pay-list">${recent.map((x) => `<div class="pay-row"><div><b>${eur(x.amount)}</b> · ${esc(byId[x.client_id]?.name || '—')}<small>${fmtD(x.paid_on)} · ${esc(PAY_METHOD[x.method] || x.method)}${propName(x) ? ' · ' + esc(propName(x)) : ''}${x.note ? ' · ' + esc(x.note) : ''}${whoAdded(x)}</small>${paysPendingIds.has(x.id) ? '<span class="badge pending rq-mark">чака одобрение</span>' : ''}</div>
+          <button type="button" class="sq-btn sm" data-editp="${x.id}" title="${canDecide() ? 'Промени / изтрий' : 'Заявка за корекция'}" aria-label="Промени плащането">${ic('pencil')}</button></div>`).join('')}</div>`
         : '<div class="empty sm">Няма плащания през последните 4 месеца.</div>'}
       </div>
     </div>`;
@@ -4034,12 +4251,8 @@ async function renderPays(refetch = false) {
     const props = c.properties || [];
     await save({ client_id: c.id, property_id: props.length === 1 ? props[0].id : null, amount: amt, paid_on: ymd(new Date()), method: props.find((p) => PAY_METHOD[p.payment_method])?.payment_method || 'bank', note: null }, b);
   }));
-  box.querySelectorAll('[data-delp]').forEach((b) => b.addEventListener('click', async () => {
-    const yes = await confirmDialog({ title: 'Изтриване на плащането?', text: 'Плащането ще бъде изтрито и балансът ще се преизчисли.', ok: 'Изтрий' });
-    if (!yes) return;
-    const { error } = await supabase.from('client_payments').delete().eq('id', b.dataset.delp);
-    if (error) return toast(authMessage(error));
-    toast('Плащането е изтрито.'); await loadBalances(); await renderPays(true); renderClientsQuiet(); refreshFinQuiet();
+  box.querySelectorAll('[data-editp]').forEach((b) => b.addEventListener('click', () => {
+    const x = paysRecent.find((y) => y.id === b.dataset.editp); if (x) openPayEdit(x, byId[x.client_id]);
   }));
 }
 // money received changes the Summary tab's "Пари" card — reload the finance data in the background
@@ -4049,7 +4262,7 @@ function renderClientsQuiet() { if (clients.length && $('c-list')) renderClients
 
 async function loadClientPays(root, c) {
   const box = root.querySelector('[data-k="cpaylist"]'), stats = root.querySelector('[data-k="balstats"]'); if (!box) return;
-  const { data, error } = await supabase.from('client_payments').select('id,amount,paid_on,method,note,property_id').eq('client_id', c.id).order('paid_on', { ascending: false }).order('created_at', { ascending: false });
+  const { data, error } = await supabase.from('client_payments').select('id,amount,paid_on,method,note,property_id,created_by').eq('client_id', c.id).order('paid_on', { ascending: false }).order('created_at', { ascending: false });
   if (error) { box.innerHTML = `<div class="empty">${esc(authMessage(error))}</div>`; return; }
   const b = clientBal[c.id] || { billed: 0, paid: 0, balance: 0 };
   const tile = (l, v, cls = '') => `<div class="stat ${cls}"><div class="lbl">${l}</div><div class="val">${v}</div></div>`;
@@ -4059,8 +4272,13 @@ async function loadClientPays(root, c) {
   const rows = data || [];
   box.innerHTML = rows.length ? `<div class="pay-list">${rows.map((r) => `
     <div class="pay-row"><div><b>${eur(r.amount)}</b><small>${fmtD(r.paid_on)} · ${esc(PAY_METHOD[r.method] || r.method)}${r.property_id && propName[r.property_id] ? ' · ' + esc(propName[r.property_id]) : ''}${r.note ? ' · ' + esc(r.note) : ''}</small></div>
-    ${isOwner() ? `<button type="button" class="sq-btn sm" data-delcpay="${r.id}" title="Изтрий" aria-label="Изтрий плащането">${ic('trash')}</button>` : ''}</div>`).join('')}</div>`
+    <button type="button" class="sq-btn sm" data-editcpay="${r.id}" title="${canDecide() ? 'Промени / изтрий' : 'Заявка за корекция'}" aria-label="Промени плащането">${ic('pencil')}</button></div>`).join('')}</div>`
     : '<div class="empty">Все още няма плащания от този клиент.</div>';
+  box.querySelectorAll('[data-editcpay]').forEach((btn) => btn.addEventListener('click', () => {
+    const x = rows.find((y) => y.id === btn.dataset.editcpay); if (!x) return;
+    peAfter = () => loadClientPays(root, c);
+    openPayEdit({ ...x, client_id: c.id }, c);
+  }));
   box.querySelectorAll('[data-delcpay]').forEach((btn) => btn.addEventListener('click', async () => {
     const yes = await confirmDialog({ title: 'Изтриване на плащането?', text: 'Плащането ще бъде изтрито и балансът ще се преизчисли.', ok: 'Изтрий' });
     if (!yes) return;
@@ -4838,6 +5056,10 @@ const eur0 = (n) => (n < 0 ? '−' : '') + Math.round(Math.abs(n || 0)).toLocale
 let FD = null;                       // loaded finance data
 let finYM = ymOf(new Date());
 async function loadFinances() {
+  const onlyPays = me?.role === 'manager';
+  document.querySelectorAll('[data-ftab]').forEach((t) => { t.hidden = onlyPays && t.dataset.ftab !== 'pay'; });
+  document.querySelector('#sec-finances .f-tabs').style.gridTemplateColumns = onlyPays ? '1fr' : '1fr 1fr 1fr 1fr';
+  if (onlyPays) { finTab = 'main'; return openPaysTab(); }
   const box = $('f-body');
   if (!FD) box.innerHTML = '<div class="empty">Зареждане…</div>';
   try {
