@@ -4004,7 +4004,7 @@ async function deleteClient(root, c) {
 /* ---------- Clients → Плащания: who owes what, record a payment in two taps, latest payments ---------- */
 let paysRecent = null, paysQuery = '', paysPreset = null, paysPendingIds = new Set();
 const canDecide = () => ['owner', 'accountant'].includes(me?.role) && me?.status === 'active';
-const shortWho = (id) => (id === currentUserId ? 'вие' : (dirName(id) || 'служител'));
+const shortWho = (id, self = 'вие') => (id === currentUserId ? self : (dirName(id) || 'служител'));
 const whoAdded = (x) => (x.created_by ? ` · въведено от ${esc(shortWho(x.created_by))}` : '') + (x.updated_at ? ` · променено ${new Date(x.updated_at).toLocaleDateString('bg-BG')}` : '');
 
 /* Edit / delete a client payment. Owners + accountant: directly (kept in the history).
@@ -4108,7 +4108,7 @@ async function renderRequests() {
     box.innerHTML = (data || []).length ? `<div class="pay-list">${data.map((h) => { const c = byId[h.client_id];
       return `<div class="pay-row rq-log ${h.action}"><div><b>${ACT[h.action]}</b> · ${esc(c?.name || '—')}${h.request_id ? ' <span class="badge">по заявка</span>' : ''}
         ${h.action === 'update' ? payDiffHTML(h.old, h.new, c) : `<small>${eur((h.new || h.old)?.amount)} · ${fmtD((h.new || h.old)?.paid_on)} · ${esc(PAY_METHOD[(h.new || h.old)?.method] || '')}${(h.new || h.old)?.note ? ' · ' + esc((h.new || h.old).note) : ''}</small>`}
-        <small>${when(h.at)} · ${esc(h.by_user ? shortWho(h.by_user) : 'система')}</small></div></div>`; }).join('')}</div>`
+        <small>${when(h.at)} · ${esc(h.by_user ? shortWho(h.by_user, 'вие') : 'система')}</small></div></div>`; }).join('')}</div>`
       : '<div class="empty">Още няма записи.</div>';
     return;
   }
@@ -4122,10 +4122,10 @@ async function renderRequests() {
   box.innerHTML = intro + (rows.length ? `<div class="rq-list">${rows.map((r) => { const c = byId[r.client_id];
     return `<div class="card rq-card ${r.status}">
       <div class="rq-top"><b>${esc(RQ_KIND[r.kind] || r.kind)}</b>${r.status !== 'pending' ? `<span class="badge rq-${r.status}">${RQ_STATUS[r.status]}</span>` : ''}</div>
-      <div class="rq-sub">${esc(c?.name || '')} · от ${esc(shortWho(r.created_by))} · ${when(r.created_at)}</div>
+      <div class="rq-sub">${esc(c?.name || '')} · от ${esc(shortWho(r.created_by, 'вас'))} · ${when(r.created_at)}</div>
       ${r.kind.startsWith('payment') ? payDiffHTML(r.before, r.kind === 'payment_delete' ? null : r.payload, c) : ''}
       <div class="rq-reason"><span>Причина</span>${esc(r.reason)}</div>
-      ${r.decided_at ? `<div class="rq-sub">${RQ_STATUS[r.status]} от ${esc(r.decided_by ? shortWho(r.decided_by) : r.created_by === currentUserId ? 'вас' : '—')} · ${when(r.decided_at)}${r.decision_note ? ' · „' + esc(r.decision_note) + '“' : ''}</div>` : ''}
+      ${r.decided_at ? `<div class="rq-sub">${RQ_STATUS[r.status]} от ${esc(shortWho(r.decided_by || r.created_by, 'вас'))} · ${when(r.decided_at)}${r.decision_note ? ' · „' + esc(r.decision_note) + '“' : ''}</div>` : ''}
       ${r.status === 'pending' ? `<div class="rq-act">
         ${canDecide() ? `<button class="btn secondary" type="button" data-rq-no="${r.id}"><span class="label">Откажи</span></button><button class="btn" type="button" data-rq-ok="${r.id}"><span class="label">${ic('check')} Одобри</span></button>` : ''}
         ${r.created_by === currentUserId && !canDecide() ? `<button class="btn secondary" type="button" data-rq-cancel="${r.id}"><span class="label">Оттегли</span></button>` : ''}
