@@ -698,7 +698,8 @@
   .rq-reason { margin-top: 8px; padding: 8px 10px; background: var(--paper-2, rgba(0,0,0,.03)); border: 1px solid var(--rule); font-size: 14px; }
   .rq-reason span { display: block; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 2px; }
   .rq-act { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
-  .rq-act .btn { width: auto; }
+  .rq-act .btn { width: auto; min-width: 120px; padding-left: 18px; padding-right: 18px; }
+  .rq-note { margin-top: 10px; }
   .badge.rq-approved { border-color: var(--ok); color: var(--ok); }
   .badge.rq-rejected { border-color: var(--accent); color: var(--accent); }
   .rq-log.delete b { color: var(--accent); }
@@ -4133,7 +4134,15 @@ async function renderRequests() {
     : `<div class="empty">${rqTab === 'pending' ? 'Няма чакащи заявки.' : 'Няма обработени заявки.'}</div>`);
   const decide = async (id, ok, b) => {
     let note = null;
-    if (!ok) { note = prompt('Причина за отказа (по желание):', ''); if (note === null) return; }
+    if (!ok) {
+      const card = b.closest('.rq-card'); let inp = card.querySelector('.rq-note');
+      if (!inp) {   // first tap: ask for a reason, second tap rejects
+        inp = document.createElement('input'); inp.className = 'input rq-note'; inp.placeholder = 'Причина за отказа (по желание)';
+        card.querySelector('.rq-act').before(inp); inp.focus();
+        b.className = 'btn danger'; b.querySelector('.label').textContent = 'Потвърди отказа'; return;
+      }
+      note = inp.value.trim() || null;
+    }
     busy(b, true, '…');
     const { error: e2 } = await supabase.rpc('decide_request', { p_id: id, p_approve: ok, p_note: note });
     busy(b, false);
