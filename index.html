@@ -682,6 +682,7 @@
   .av-add { display: grid; grid-template-columns: 1fr auto 1fr auto auto; gap: 6px; align-items: center; margin-top: 8px; }
   .av-add .input { min-height: 40px; padding: 8px 10px; }
   .pay-total { margin-bottom: 8px; font-size: 14px; }
+  .pays-search { margin: 0 0 12px; }
   .pays-stats { grid-template-columns: repeat(3, 1fr); margin: 4px 0 18px; }
   @media (max-width: 560px) { .pays-stats { grid-template-columns: 1fr; } }
   .pays-grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 28px; align-items: start; }
@@ -1478,7 +1479,7 @@
         </div>
       </button>
       <button class="btn secondary" id="logout-btn">Изход</button>
-      <div class="version">v0.52 — клиенти: плащания</div>
+      <div class="version">v0.53 — плащанията са във Финанси</div>
     </div>
   </aside>
 
@@ -1534,7 +1535,6 @@
       <div class="sf-tabs f-tabs" role="tablist" id="c-tabs" style="grid-template-columns:1fr 1fr">
         <button type="button" role="tab" class="sf-tab active" data-ctab="list" aria-selected="true">Списък</button>
         <button type="button" role="tab" class="sf-tab" data-ctab="map" aria-selected="false">Карта</button>
-        <button type="button" role="tab" class="sf-tab" data-ctab="pays" aria-selected="false" hidden>Плащания</button>
       </div>
       <div class="toolbar">
         <input class="input search" id="c-search" type="search" placeholder="Търсене по име, контакт, ЕИК или адрес" autocomplete="off" aria-label="Търсене">
@@ -1552,7 +1552,6 @@
       </div>
       <div class="ulist" id="c-list" aria-live="polite"></div>
       <div id="c-map-wrap" hidden></div>
-      <div id="c-pays" hidden></div>
     </section>
 
     <!-- Finances -->
@@ -1567,12 +1566,14 @@
         <span class="badge f-kind" id="f-kind" hidden></span>
         <button class="sq-btn" type="button" data-export="finances" title="Изтегли отчет (PDF)" aria-label="Изтегли отчет (PDF)"><span class="emo" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></svg></span></button>
       </div>
-      <div class="sf-tabs f-tabs" role="tablist" style="grid-template-columns:1fr 1fr 1fr">
+      <div class="sf-tabs f-tabs" role="tablist" style="grid-template-columns:1fr 1fr 1fr 1fr">
         <button type="button" role="tab" class="sf-tab active" data-ftab="main" aria-selected="true">Обобщение</button>
+        <button type="button" role="tab" class="sf-tab" data-ftab="pay" aria-selected="false">Плащания</button>
         <button type="button" role="tab" class="sf-tab" data-ftab="exp" aria-selected="false">Разходи</button>
         <button type="button" role="tab" class="sf-tab" data-ftab="goal" aria-selected="false">Цели</button>
       </div>
       <div id="f-body"></div>
+      <div id="f-pays" hidden></div>
       <div id="f-exp" hidden></div>
       <div id="f-goal" hidden></div>
     </section>
@@ -3570,10 +3571,6 @@ const monthlyValue = (props) => (props || []).filter((p) => p.status === 'active
 
 async function loadClients() {
   $('c-add').hidden = !canManageClients();
-  const canPayTab = ['owner', 'manager', 'accountant'].includes(me?.role);
-  document.querySelector('[data-ctab="pays"]').hidden = !canPayTab;
-  $('c-tabs').style.gridTemplateColumns = canPayTab ? '1fr 1fr 1fr' : '1fr 1fr';
-  if (!canPayTab && clTab === 'pays') setClTab('list');
   if (!clients.length) $('c-list').innerHTML = '<div class="empty">Зареждане…</div>';
   const { data, error } = await supabase.from('clients').select('*, properties(*, property_staff(user_id))').order('name');
   if (error) { $('c-list').innerHTML = `<div class="empty">Неуспешно зареждане. ${esc(authMessage(error))}</div>`; return; }
@@ -3609,7 +3606,6 @@ const CL_GROUPS = [
 ];
 function renderClients() {
   if (clTab === 'map' && cMap) drawMap(false);
-  if (clTab === 'pays') renderPays();
   const q = $('c-search').value.trim().toLowerCase();
   const counts = { all: clients.length };
   clients.forEach((c) => { counts[c.status] = (counts[c.status] || 0) + 1; });
@@ -3844,18 +3840,8 @@ function renderClientFile(root, c, manage, tab = 'sum') {
     </div>
     <div class="sf-pane" data-pane="pays" ${tab === 'pays' ? '' : 'hidden'}>
       <div class="sf-stats" data-k="balstats"></div>
-      ${canPay ? `<form class="pay-form cpay-form" novalidate>
-        <div class="two">
-          <div class="field"><label>Сума (€)</label><input class="input" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0,00"></div>
-          <div class="field"><label>Дата</label><input class="input" name="paid_on" type="date" value="${ymd(new Date())}"></div>
-        </div>
-        <div class="two">
-          <div class="field"><label>Начин</label><select class="input" name="method">${Object.entries(PAY_METHOD).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div>
-          <div class="field"><label>Обект</label><select class="input" name="property_id"><option value="">— общо —</option>${props.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></div>
-        </div>
-        <div class="field"><label>Бележка</label><input class="input" name="note" autocomplete="off" placeholder="напр. фактура № 0000123"></div>
-        <div class="actions"><button class="btn" type="submit"><span class="label">${ic('plus')} Добави плащане</span></button></div>
-      </form>` : ''}
+      ${['owner', 'accountant'].includes(me?.role) ? `<div class="actions" style="margin:0 0 14px"><button class="btn" type="button" data-act="pay-in-fin"><span class="label">${ic('plus')} Добави плащане</span></button></div>
+      <p class="note" style="margin-top:-6px">Плащанията се въвеждат във <b>Финанси → Плащания</b>.</p>` : ''}
       <div data-k="cpaylist"><div class="empty">Зареждане…</div></div>
     </div>
     <div class="sf-pane" data-pane="data" ${tab === 'data' ? '' : 'hidden'}>${clientDataForm(c, manage)}</div>
@@ -3876,6 +3862,9 @@ function renderClientFile(root, c, manage, tab = 'sum') {
   root.querySelector('[data-act="del-client"]')?.addEventListener('click', () => deleteClient(root, c));
   if (tab === 'access') loadClientUsers(root, c);
   if (tab === 'pays') loadClientPays(root, c);
+  root.querySelector('[data-act="pay-in-fin"]')?.addEventListener('click', async () => {
+    const id = c.id; await closeSafely($('dlg-client')); if ($('dlg-client').open) return; go('finances'); finTab = 'main'; openPaysTab(id);
+  });
   root.querySelector('.cpay-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = e.target; const amount = Number(String(f.amount.value).replace(',', '.'));
@@ -3944,9 +3933,16 @@ async function deleteClient(root, c) {
 }
 
 /* ---------- Clients → Плащания: who owes what, record a payment in two taps, latest payments ---------- */
-let paysRecent = null;
+let paysRecent = null, paysQuery = '', paysPreset = null;
+async function openPaysTab(clientId) {
+  if (clientId) paysPreset = clientId;
+  if (finTab !== 'pay') { document.querySelector('[data-ftab="pay"]').click(); return; }
+  await renderPays(true);
+}
 async function renderPays(refetch = false) {
-  const box = $('c-pays'); if (!box) return;
+  const box = $('f-pays'); if (!box) return;
+  if (!clients.length) { const { data } = await supabase.from('clients').select('*, properties(*, property_staff(user_id))').order('name'); clients = data || []; }
+  if (!Object.keys(clientBal).length) await loadBalances();
   if (refetch || !paysRecent) {
     if (!paysRecent) box.innerHTML = '<div class="empty">Зареждане…</div>';
     const since = ymd(addDays(new Date(), -120));
@@ -3954,7 +3950,7 @@ async function renderPays(refetch = false) {
     if (error) { box.innerHTML = `<div class="empty">${esc(authMessage(error))}</div>`; return; }
     paysRecent = data || [];
   }
-  const q = $('c-search').value.trim().toLowerCase();
+  const q = (paysQuery || '').trim().toLowerCase();
   const byId = Object.fromEntries(clients.map((c) => [c.id, c]));
   const match = (c) => !q || (c?.name || '').toLowerCase().includes(q);
   const owing = clients.map((c) => ({ c, b: clientBal[c.id] })).filter((x) => x.b && x.b.balance > 0.5 && match(x.c)).sort((a, b) => b.b.balance - a.b.balance);
@@ -3967,6 +3963,7 @@ async function renderPays(refetch = false) {
   const propName = (x) => { const c = byId[x.client_id]; const p = (c?.properties || []).find((y) => y.id === x.property_id); return p?.name || ''; };
   const active = clients.filter((c) => c.status !== 'ended').concat(clients.filter((c) => c.status === 'ended'));
   box.innerHTML = `
+    <input class="input search pays-search" type="search" placeholder="Търсене по клиент" autocomplete="off" aria-label="Търсене по клиент" value="${esc(paysQuery)}">
     <div class="sf-stats pays-stats">${tile('Неплатено общо', eur(totDue), totDue > 0.5 ? 'warn due' : '')}${tile('Получено през ' + new Date().toLocaleDateString('bg-BG', { month: 'long' }), eur(gotM), 'ok')}${tile('Предплатено', '+' + eur(totPre))}</div>
     <div class="pays-grid">
       <div>
@@ -3999,6 +3996,8 @@ async function renderPays(refetch = false) {
         : '<div class="empty sm">Няма плащания през последните 4 месеца.</div>'}
       </div>
     </div>`;
+  const sIn = box.querySelector('.pays-search');
+  sIn.addEventListener('input', () => { paysQuery = sIn.value; clearTimeout(sIn._t); sIn._t = setTimeout(async () => { await renderPays(); const n = $('f-pays').querySelector('.pays-search'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250); });
   const f = $('cp-form');
   const fillProps = () => { const c = byId[f.client_id.value]; f.property_id.innerHTML = '<option value="">— общо —</option>' + (c?.properties || []).map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join(''); if ((c?.properties || []).length === 1) f.property_id.value = c.properties[0].id; };
   f.client_id.addEventListener('change', fillProps);
@@ -4007,7 +4006,7 @@ async function renderPays(refetch = false) {
     const { error } = await supabase.from('client_payments').insert(row);
     if (btn) busy(btn, false);
     if (error) { setAlert('cp-alert', 'error', authMessage(error)); toast('Неуспешно: ' + authMessage(error)); return false; }
-    toast('Плащането е записано.'); await loadBalances(); await renderPays(true); renderClientsQuiet(); return true;
+    toast('Плащането е записано.'); await loadBalances(); await renderPays(true); renderClientsQuiet(); refreshFinQuiet(); return true;
   };
   f.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -4018,6 +4017,11 @@ async function renderPays(refetch = false) {
     await save({ client_id: f.client_id.value, property_id: f.property_id.value || null, amount, paid_on: f.paid_on.value, method: f.method.value, note: f.note.value.trim() || null }, f.querySelector('button[type="submit"]'));
   });
   box.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => openClient(b.dataset.open)));
+  if (paysPreset && byId[paysPreset]) {
+    f.client_id.value = paysPreset; fillProps(); const bl = clientBal[paysPreset]?.balance;
+    if (bl > 0.5) f.amount.value = (Math.round(bl * 100) / 100).toFixed(2);
+    paysPreset = null; requestAnimationFrame(() => { f.scrollIntoView({ behavior: 'smooth', block: 'center' }); f.amount.focus(); });
+  }
   box.querySelectorAll('[data-fill]').forEach((b) => b.addEventListener('click', () => {
     f.client_id.value = b.dataset.fill; fillProps(); f.amount.value = (Math.round(clientBal[b.dataset.fill].balance * 100) / 100).toFixed(2);
     f.scrollIntoView({ behavior: 'smooth', block: 'center' }); f.amount.focus(); f.amount.select();
@@ -4034,11 +4038,13 @@ async function renderPays(refetch = false) {
     if (!yes) return;
     const { error } = await supabase.from('client_payments').delete().eq('id', b.dataset.delp);
     if (error) return toast(authMessage(error));
-    toast('Плащането е изтрито.'); await loadBalances(); await renderPays(true); renderClientsQuiet();
+    toast('Плащането е изтрито.'); await loadBalances(); await renderPays(true); renderClientsQuiet(); refreshFinQuiet();
   }));
 }
+// money received changes the Summary tab's "Пари" card — reload the finance data in the background
+function refreshFinQuiet() { if (FD) fetchFinData().then(() => { if (finTab === 'main') renderFinances(); }).catch(() => {}); }
 // refresh the list view's balance column without re-rendering the payments tab
-function renderClientsQuiet() { const t = clTab; clTab = 'list'; try { renderClients(); } finally { clTab = t; } }
+function renderClientsQuiet() { if (clients.length && $('c-list')) renderClients(); }
 
 async function loadClientPays(root, c) {
   const box = root.querySelector('[data-k="cpaylist"]'), stats = root.querySelector('[data-k="balstats"]'); if (!box) return;
@@ -4799,10 +4805,8 @@ function drawMap(fit) {
 function setClTab(t) {
   clTab = t;
   document.querySelectorAll('[data-ctab]').forEach((x) => { x.classList.toggle('active', x.dataset.ctab === t); x.setAttribute('aria-selected', String(x.dataset.ctab === t)); });
-  $('c-list').hidden = t !== 'list'; $('c-map-wrap').hidden = t !== 'map'; $('c-pays').hidden = t !== 'pays';
+  $('c-list').hidden = t !== 'list'; $('c-map-wrap').hidden = t !== 'map';
   document.querySelectorAll('[data-export="clients"], #c-cards').forEach((b) => { b.hidden = false; });
-  $('c-filters').closest('.toolbar').style.display = t === 'pays' ? 'none' : '';
-  if (t === 'pays') renderPays(true);
   if (t === 'map') { if (!cMap) showMap(); else { setTimeout(() => cMap.invalidateSize(), 50); drawMap(false); } }
 }
 document.querySelectorAll('[data-ctab]').forEach((b) => b.addEventListener('click', () => setClTab(b.dataset.ctab)));
@@ -5304,7 +5308,7 @@ function renderFinances() {
     : `<div class="owner"><div><b>${esc(o.name)}</b><small>${o.pct}% собственост</small></div><div class="ov">${eur(o.net)}</div><small>дял ${eur(o.share)} − дивидентен данък ${FIN.divTax}% ${eur(o.dt)}</small></div>`;
   $('f-body').innerHTML = `
     <div class="sf-stats f-kpis">
-      ${kpi('Приход', 'rev')}
+      ${kpi('Приход', 'rev', '', `<small class="fdelta">изработено (по почиствания) · получени пари: <b>${eur0(got)}</b></small>`)}
       ${kpi('Разходи', 'costs')}
       ${kpi('Печалба преди данък', 'pre', P.pre < 0 ? 'loss' : '')}
       ${kpi('За разпределяне', 'dist', P.dist < 0 ? 'loss' : 'gain', `<small class="fdelta">след ${FIN.corpTax}% корпоративен данък</small>`)}
@@ -5407,9 +5411,10 @@ function renderFinances() {
 document.querySelectorAll('[data-ftab]').forEach((t) => t.addEventListener('click', () => {
   finTab = t.dataset.ftab;
   document.querySelectorAll('[data-ftab]').forEach((x) => { x.classList.toggle('active', x === t); x.setAttribute('aria-selected', String(x === t)); });
-  $('f-body').hidden = finTab !== 'main'; $('f-exp').hidden = finTab !== 'exp'; $('f-goal').hidden = finTab !== 'goal';
-  document.querySelector('.fin-bar').hidden = finTab === 'goal';     // goals aren't tied to the selected month
+  $('f-body').hidden = finTab !== 'main'; $('f-exp').hidden = finTab !== 'exp'; $('f-goal').hidden = finTab !== 'goal'; $('f-pays').hidden = finTab !== 'pay';
+  document.querySelector('.fin-bar').hidden = finTab === 'goal' || finTab === 'pay';     // goals and payments aren't tied to the selected month
   if (finTab === 'goal') loadGoal().then(renderGoal);
+  if (finTab === 'pay') openPaysTab();
 }));
 $('f-prev').addEventListener('click', () => { finYM = ymAdd(finYM, -1); renderFinances(); });
 $('f-next').addEventListener('click', () => { finYM = ymAdd(finYM, 1); renderFinances(); });
