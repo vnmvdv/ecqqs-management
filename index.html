@@ -4801,7 +4801,7 @@ function setClTab(t) {
   document.querySelectorAll('[data-ctab]').forEach((x) => { x.classList.toggle('active', x.dataset.ctab === t); x.setAttribute('aria-selected', String(x.dataset.ctab === t)); });
   $('c-list').hidden = t !== 'list'; $('c-map-wrap').hidden = t !== 'map'; $('c-pays').hidden = t !== 'pays';
   document.querySelectorAll('[data-export="clients"], #c-cards').forEach((b) => { b.hidden = false; });
-  $('c-filters').closest('.toolbar').hidden = t === 'pays';
+  $('c-filters').closest('.toolbar').style.display = t === 'pays' ? 'none' : '';
   if (t === 'pays') renderPays(true);
   if (t === 'map') { if (!cMap) showMap(); else { setTimeout(() => cMap.invalidateSize(), 50); drawMap(false); } }
 }
