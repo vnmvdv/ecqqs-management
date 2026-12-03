@@ -697,6 +697,11 @@
   .kasa-forms { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
   @media (max-width: 860px) { .kasa-forms { grid-template-columns: 1fr; } }
   .kasa-row b.in { color: var(--ok); } .kasa-row b.out { color: var(--accent); }
+  .kasa-old { margin-top: 14px; }
+  .kasa-old summary { cursor: pointer; font-size: 13px; color: var(--muted); padding: 6px 0; }
+  .kasa-row.old { opacity: .6; }
+  /* long staff forms: keep the save button in view */
+  #dlg-staff .sf-data > .actions, #dlg-staff .sf-set .actions { position: sticky; bottom: 0; z-index: 2; background: var(--paper); padding: 12px 0 4px; margin-top: 12px; border-top: 1px solid var(--rule); }
   .kasa-assign { margin-top: 6px; max-width: 260px; font-size: 13px; padding: 4px 6px; }
   .link-btn { background: none; border: 0; padding: 0; font: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; color: inherit; }
   .rq-mark { margin-top: 4px; display: inline-block; }
@@ -1514,7 +1519,7 @@
         </div>
       </button>
       <button class="btn secondary" id="logout-btn">Изход</button>
-      <div class="version">v0.56 — каса</div>
+      <div class="version">v0.57 — каса от 0 € на 1.12</div>
     </div>
   </aside>
 
@@ -5709,6 +5714,14 @@ $('f-today').addEventListener('click', () => { finYM = ymOf(new Date()); renderF
 
 /* ======================= Каса — where all the money is ======================= */
 let kasaFilter = '';
+// the cash boxes started from zero on 1 December 2026 — older movements are shown but not counted
+const KASA_FROM = '2026-12-01';
+const KASA_DEL = {
+  client_payments: ['Изтриване на плащането?', 'Плащането ще изчезне и от касата, и от финансите на клиента (остава в историята на плащанията).'],
+  staff_payments: ['Изтриване на изплащането?', 'Изплащането на заплата ще бъде изтрито и от досието на служителя.'],
+  expenses: ['Изтриване на разхода?', 'Разходът ще изчезне и от касата, и от разходите във Финанси.'],
+  cash_moves: ['Изтриване на движението?', 'Прехвърлянето или корекцията ще бъде изтрита и салдата ще се преизчислят.'],
+};
 async function renderKasa() {
   const box = $('f-kasa');
   if (!box.innerHTML) box.innerHTML = '<div class="empty">Зареждане…</div>';
@@ -5738,13 +5751,17 @@ async function renderKasa() {
   });
   rows.sort((a, b) => (b.d || '').localeCompare(a.d || ''));
   const bal = Object.fromEntries(ACCT_KEYS.map((k) => [k, 0])); let none = 0, noneN = 0;
-  rows.forEach((r) => { if (r.a) bal[r.a] += r.v; else { none += r.v; noneN++; } });
+  rows.forEach((r) => { r.old = (r.d || '') < KASA_FROM; if (r.old) return; if (r.a) bal[r.a] += r.v; else { none += r.v; noneN++; } });
   const total = ACCT_KEYS.reduce((t, k) => t + bal[k], 0);
   const canEdit = ['owner', 'accountant'].includes(me?.role);
   const tile = (k) => `<button type="button" class="stat kasa-tile${kasaFilter === k ? ' on' : ''}${bal[k] < -0.005 ? ' neg' : ''}" data-kf="${k}"><div class="lbl">${esc(acctLabel(k))}</div><div class="val">${eur(bal[k])}</div></button>`;
-  const shown = rows.filter((r) => (kasaFilter === 'none' ? !r.a : !kasaFilter || r.a === kasaFilter)).slice(0, 150);
+  const match = (r) => (kasaFilter === 'none' ? !r.a : !kasaFilter || r.a === kasaFilter);
+  const shown = rows.filter((r) => !r.old && match(r)).slice(0, 150), older = rows.filter((r) => r.old && match(r)).slice(0, 150);
+  const rowHTML = (r) => `<div class="pay-row kasa-row${r.old ? ' old' : ''}"><div><b class="${r.v < 0 ? 'out' : 'in'}">${r.v < 0 ? '−' : '+'}${eur(Math.abs(r.v))}</b> · ${esc(r.what)}<small>${fmtD(r.d)}${r.a ? ' · ' + esc(acctLabel(r.a)) : ''}${r.sub ? ' · ' + esc(r.sub) : ''}</small>
+        ${!r.a && !r.old && canEdit && r.t !== 'cash_moves' ? `<select class="input kasa-assign" data-t="${r.t}" data-id="${r.id}" aria-label="Посочете сметка">${acctOptions('', 'Посочете сметка…')}</select>` : ''}</div>
+        ${isOwner() ? `<button type="button" class="sq-btn sm" data-del-t="${r.t}" data-del-id="${r.id}" title="Изтрий" aria-label="Изтрий движението">${ic('trash')}</button>` : ''}</div>`;
   box.innerHTML = `
-    <div class="kasa-total"><span>Общо пари</span><b>${eur(total)}</b>${noneN ? `<small>+ ${eur(none)} в ${noneN} записа без посочена сметка</small>` : ''}</div>
+    <div class="kasa-total"><span>Общо пари</span><b>${eur(total)}</b>${noneN ? `<small>+ ${eur(none)} в ${noneN} записа без посочена сметка</small>` : ''}<small>· от 1 декември 2026, когато касата започна от 0 €</small></div>
     <div class="kasa-grid">${ACCT_KEYS.map(tile).join('')}${noneN ? `<button type="button" class="stat kasa-tile warn${kasaFilter === 'none' ? ' on' : ''}" data-kf="none"><div class="lbl">Без посочена сметка</div><div class="val">${eur(none)}</div></button>` : ''}</div>
     ${canEdit ? `<div class="kasa-forms">
       <form class="card fcard pay-form" id="kasa-tr" novalidate>
@@ -5766,9 +5783,8 @@ async function renderKasa() {
     </div>` : ''}
     <div class="card fcard">
       <h2>Движения${kasaFilter ? ' — ' + esc(kasaFilter === 'none' ? 'без посочена сметка' : acctLabel(kasaFilter)) + ' <button type="button" class="link-btn kasa-clear">покажи всички</button>' : ''}</h2>
-      ${shown.length ? `<div class="pay-list">${shown.map((r) => `<div class="pay-row kasa-row"><div><b class="${r.v < 0 ? 'out' : 'in'}">${r.v < 0 ? '−' : '+'}${eur(Math.abs(r.v))}</b> · ${esc(r.what)}<small>${fmtD(r.d)}${r.a ? ' · ' + esc(acctLabel(r.a)) : ''}${r.sub ? ' · ' + esc(r.sub) : ''}</small>
-        ${!r.a && canEdit && r.t !== 'cash_moves' ? `<select class="input kasa-assign" data-t="${r.t}" data-id="${r.id}" aria-label="Посочете сметка">${acctOptions('', 'Посочете сметка…')}</select>` : ''}</div>
-        ${r.mv && isOwner() ? `<button type="button" class="sq-btn sm" data-delmv="${r.id}" title="Изтрий" aria-label="Изтрий движението">${ic('trash')}</button>` : ''}</div>`).join('')}</div>` : '<div class="empty sm">Няма движения.</div>'}
+      ${shown.length ? `<div class="pay-list">${shown.map(rowHTML).join('')}</div>` : '<div class="empty sm">Няма движения от 1 декември насам.</div>'}
+      ${older.length ? `<details class="kasa-old"><summary>Преди 1 декември — ${older.length} записа, не се броят в касата</summary><div class="pay-list">${older.map(rowHTML).join('')}</div></details>` : ''}
     </div>`;
   box.querySelectorAll('[data-kf]').forEach((b) => b.addEventListener('click', () => { kasaFilter = kasaFilter === b.dataset.kf ? '' : b.dataset.kf; renderKasa(); }));
   box.querySelector('.kasa-clear')?.addEventListener('click', () => { kasaFilter = ''; renderKasa(); });
@@ -5778,11 +5794,14 @@ async function renderKasa() {
     if (error) return toast(authMessage(error));
     toast('Сметката е посочена.'); renderKasa();
   }));
-  box.querySelectorAll('[data-delmv]').forEach((b) => b.addEventListener('click', async () => {
-    if (!(await confirmDialog({ title: 'Изтриване на движението?', text: 'Прехвърлянето или корекцията ще бъде изтрита и салдата ще се преизчислят.', ok: 'Изтрий' }))) return;
-    const { error } = await supabase.from('cash_moves').delete().eq('id', b.dataset.delmv);
+  box.querySelectorAll('[data-del-t]').forEach((b) => b.addEventListener('click', async () => {
+    const [title, text] = KASA_DEL[b.dataset.delT];
+    if (!(await confirmDialog({ title, text, ok: 'Изтрий' }))) return;
+    const { error } = await supabase.from(b.dataset.delT).delete().eq('id', b.dataset.delId);
     if (error) return toast(authMessage(error));
-    toast('Движението е изтрито.'); renderKasa();
+    toast('Изтрито.'); renderKasa();
+    if (b.dataset.delT === 'client_payments') { paysRecent = null; loadBalances().then(renderClientsQuiet); }
+    if (b.dataset.delT !== 'cash_moves') refreshFinQuiet();
   }));
   const tr = $('kasa-tr');
   tr?.addEventListener('submit', async (e) => {
