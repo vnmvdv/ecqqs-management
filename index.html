@@ -684,6 +684,21 @@
   .av-add .input { min-height: 40px; padding: 8px 10px; }
   .pay-total { margin-bottom: 8px; font-size: 14px; }
   .pays-search { margin: 0 0 12px; }
+  .kasa-total { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin: 4px 0 14px; }
+  .kasa-total span { font-family: var(--font-ui); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+  .kasa-total b { font-family: var(--font-mono, monospace); font-size: 28px; }
+  .kasa-total small { color: var(--muted); }
+  .kasa-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 18px; }
+  @media (max-width: 720px) { .kasa-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .kasa-tile { text-align: left; font: inherit; color: inherit; cursor: pointer; background: var(--paper); }
+  .kasa-tile.on { outline: 2px solid var(--ink); outline-offset: -2px; }
+  .kasa-tile.neg .val { color: var(--accent); }
+  .kasa-tile.warn { background: var(--warn-bg, #fbf1dc); }
+  .kasa-forms { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 860px) { .kasa-forms { grid-template-columns: 1fr; } }
+  .kasa-row b.in { color: var(--ok); } .kasa-row b.out { color: var(--accent); }
+  .kasa-assign { margin-top: 6px; max-width: 260px; font-size: 13px; padding: 4px 6px; }
+  .link-btn { background: none; border: 0; padding: 0; font: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; color: inherit; }
   .rq-mark { margin-top: 4px; display: inline-block; }
   .pe-actions { display: flex; justify-content: space-between; gap: 10px; }
   .rq-list { display: grid; gap: 12px; }
@@ -711,7 +726,7 @@
   .pays-h .dim { font-weight: 500; }
   .pay-form + .pays-h { margin-top: 6px; }
   .pay-row.owe { align-items: center; }
-  .pay-row .link-btn { background: none; border: 0; padding: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; min-width: 0; }
+  .pay-row .link-btn { background: none; border: 0; padding: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; min-width: 0; text-decoration: none; }
   .pay-row .link-btn:hover b { text-decoration: underline; }
   .owe-act { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
   .owe-act .btn.sm { padding: 7px 10px; font-size: 12.5px; width: auto; min-height: 0; }
@@ -1499,7 +1514,7 @@
         </div>
       </button>
       <button class="btn secondary" id="logout-btn">Изход</button>
-      <div class="version">v0.55 — цена на почистване, салда от 1.12</div>
+      <div class="version">v0.56 — каса</div>
     </div>
   </aside>
 
@@ -1591,10 +1606,12 @@
         <button type="button" role="tab" class="sf-tab" data-ftab="pay" aria-selected="false">Плащания</button>
         <button type="button" role="tab" class="sf-tab" data-ftab="exp" aria-selected="false">Разходи</button>
         <button type="button" role="tab" class="sf-tab" data-ftab="goal" aria-selected="false">Цели</button>
+        <button type="button" role="tab" class="sf-tab" data-ftab="kasa" aria-selected="false">Каса</button>
       </div>
       <div id="f-body"></div>
       <div id="f-pays" hidden></div>
       <div id="f-exp" hidden></div>
+      <div id="f-kasa" hidden></div>
       <div id="f-goal" hidden></div>
     </section>
 
@@ -1825,7 +1842,10 @@
         <div class="field"><label>Начин</label><select class="input" name="method"></select></div>
         <div class="field"><label>Обект</label><select class="input" name="property_id"></select></div>
       </div>
-      <div class="field"><label>Бележка</label><input class="input" name="note" autocomplete="off"></div>
+      <div class="two">
+        <div class="field"><label>Получено в</label><select class="input" name="account"></select></div>
+        <div class="field"><label>Бележка</label><input class="input" name="note" autocomplete="off"></div>
+      </div>
       <div class="field"><label id="pe-reason-l">Причина за промяната</label><textarea class="input" name="reason" rows="2" placeholder="напр. грешно въведена сума — клиентът плати 120 €, не 1200 €"></textarea></div>
       <div id="pe-alert" role="alert"></div>
       <div class="actions pe-actions">
@@ -4024,6 +4044,7 @@ function openPayEdit(x, c) {
   f.amount.value = x.amount; f.paid_on.value = x.paid_on; f.note.value = x.note || ''; f.reason.value = '';
   f.method.innerHTML = Object.entries(PAY_METHOD).map(([k, l]) => `<option value="${k}">${l}</option>`).join(''); f.method.value = x.method;
   f.property_id.innerHTML = '<option value="">— общо —</option>' + (c?.properties || []).map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join(''); f.property_id.value = x.property_id || '';
+  f.account.innerHTML = acctOptions(x.account || '');
   $('pe-reason-l').textContent = direct ? 'Причина (по желание)' : 'Причина за промяната *';
   $('pe-save').querySelector('.label').textContent = direct ? 'Запази' : 'Изпрати за одобрение';
   $('pe-del').querySelector('.label').textContent = direct ? 'Изтрий' : 'Поискай изтриване';
@@ -4032,8 +4053,8 @@ function openPayEdit(x, c) {
   if (paysPendingIds.has(x.id)) setAlert('pe-alert', 'info', 'За това плащане вече има чакаща заявка.');
   $('dlg-payedit').showModal();
 }
-const peValues = () => { const f = $('pe-form'); return { amount: Number(String(f.amount.value).replace(',', '.')), paid_on: f.paid_on.value, method: f.method.value, property_id: f.property_id.value || null, note: f.note.value.trim() || null }; };
-const pickPay = (x) => ({ amount: Number(x.amount), paid_on: x.paid_on, method: x.method, property_id: x.property_id || null, note: x.note || null });
+const peValues = () => { const f = $('pe-form'); return { amount: Number(String(f.amount.value).replace(',', '.')), paid_on: f.paid_on.value, method: f.method.value, property_id: f.property_id.value || null, account: f.account.value || null, note: f.note.value.trim() || null }; };
+const pickPay = (x) => ({ amount: Number(x.amount), paid_on: x.paid_on, method: x.method, property_id: x.property_id || null, account: x.account || null, note: x.note || null });
 let peAfter = null;
 async function afterPayChange(msg) {
   $('dlg-payedit').close(); toast(msg);
@@ -4078,7 +4099,7 @@ $('pe-del').addEventListener('click', async () => {
 let rqTab = 'pending';
 const RQ_KIND = { payment_edit: 'Корекция на плащане', payment_delete: 'Изтриване на плащане', move_cleaning: 'Преместване на почистване', skip_cleaning: 'Пропуснато почистване' };
 const RQ_STATUS = { pending: 'Чака', approved: 'Одобрена', rejected: 'Отказана', cancelled: 'Оттеглена' };
-const PAY_FIELD = { amount: 'Сума', paid_on: 'Дата', method: 'Начин', property_id: 'Обект', note: 'Бележка' };
+const PAY_FIELD = { amount: 'Сума', paid_on: 'Дата', method: 'Начин', property_id: 'Обект', account: 'Сметка', note: 'Бележка' };
 document.querySelectorAll('[data-rtab]').forEach((t) => t.addEventListener('click', () => {
   rqTab = t.dataset.rtab;
   document.querySelectorAll('[data-rtab]').forEach((x) => { x.classList.toggle('active', x === t); x.setAttribute('aria-selected', String(x === t)); });
@@ -4095,6 +4116,7 @@ function payFieldText(k, v, c) {
   if (k === 'paid_on') return fmtD(v);
   if (k === 'method') return PAY_METHOD[v] || v;
   if (k === 'property_id') return (c?.properties || []).find((p) => p.id === v)?.name || 'обект';
+  if (k === 'account') return acctLabel(v);
   return String(v);
 }
 function payDiffHTML(before, after, c) {
@@ -4179,7 +4201,7 @@ async function renderPays(refetch = false) {
     if (!staffDir) await loadStaffDir();
     const { data: pend } = await supabase.from('requests').select('target_id').eq('status', 'pending').in('kind', ['payment_edit', 'payment_delete']);
     paysPendingIds = new Set((pend || []).map((r) => r.target_id));
-    const { data, error } = await supabase.from('client_payments').select('id,client_id,property_id,amount,paid_on,method,note,created_at,created_by,updated_at,updated_by').gte('paid_on', since).order('paid_on', { ascending: false }).order('created_at', { ascending: false });
+    const { data, error } = await supabase.from('client_payments').select('id,client_id,property_id,amount,paid_on,method,account,note,created_at,created_by,updated_at,updated_by').gte('paid_on', since).order('paid_on', { ascending: false }).order('created_at', { ascending: false });
     if (error) { box.innerHTML = `<div class="empty">${esc(authMessage(error))}</div>`; return; }
     paysRecent = data || [];
   }
@@ -4219,19 +4241,22 @@ async function renderPays(refetch = false) {
             <div class="field"><label>Начин</label><select class="input" name="method">${Object.entries(PAY_METHOD).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div>
             <div class="field"><label>Обект</label><select class="input" name="property_id"><option value="">— общо —</option></select></div>
           </div>
-          <div class="field"><label>Бележка</label><input class="input" name="note" autocomplete="off" placeholder="напр. фактура № 0000123"></div>
+          <div class="two">
+            <div class="field"><label>Получено в</label><select class="input" name="account">${acctOptions()}</select></div>
+            <div class="field"><label>Бележка</label><input class="input" name="note" autocomplete="off" placeholder="напр. фактура № 0000123"></div>
+          </div>
           <div id="cp-alert" role="alert"></div>
           <div class="actions"><button class="btn" type="submit"><span class="label">${ic('plus')} Добави плащане</span></button></div>
         </form>
         <h3 class="pays-h">Последни плащания</h3>
-        ${recent.length ? `<div class="pay-list">${recent.map((x) => `<div class="pay-row"><div><b>${eur(x.amount)}</b> · ${esc(byId[x.client_id]?.name || '—')}<small>${fmtD(x.paid_on)} · ${esc(PAY_METHOD[x.method] || x.method)}${propName(x) ? ' · ' + esc(propName(x)) : ''}${x.note ? ' · ' + esc(x.note) : ''}${whoAdded(x)}</small>${paysPendingIds.has(x.id) ? '<span class="badge pending rq-mark">чака одобрение</span>' : ''}</div>
+        ${recent.length ? `<div class="pay-list">${recent.map((x) => `<div class="pay-row"><div><b>${eur(x.amount)}</b> · ${esc(byId[x.client_id]?.name || '—')}<small>${fmtD(x.paid_on)} · ${esc(PAY_METHOD[x.method] || x.method)}${x.account ? ' → ' + esc(acctLabel(x.account)) : ''}${propName(x) ? ' · ' + esc(propName(x)) : ''}${x.note ? ' · ' + esc(x.note) : ''}${whoAdded(x)}</small>${paysPendingIds.has(x.id) ? '<span class="badge pending rq-mark">чака одобрение</span>' : ''}</div>
           <button type="button" class="sq-btn sm" data-editp="${x.id}" title="${canDecide() ? 'Промени / изтрий' : 'Заявка за корекция'}" aria-label="Промени плащането">${ic('pencil')}</button></div>`).join('')}</div>`
         : '<div class="empty sm">Няма плащания през последните 4 месеца.</div>'}
       </div>
     </div>`;
   const sIn = box.querySelector('.pays-search');
   sIn.addEventListener('input', () => { paysQuery = sIn.value; clearTimeout(sIn._t); sIn._t = setTimeout(async () => { await renderPays(); const n = $('f-pays').querySelector('.pays-search'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250); });
-  const f = $('cp-form');
+  const f = $('cp-form'); linkAcct(f);
   const fillProps = () => { const c = byId[f.client_id.value]; f.property_id.innerHTML = '<option value="">— общо —</option>' + (c?.properties || []).map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join(''); if ((c?.properties || []).length === 1) f.property_id.value = c.properties[0].id; };
   f.client_id.addEventListener('change', fillProps);
   const save = async (row, btn) => {
@@ -4247,7 +4272,7 @@ async function renderPays(refetch = false) {
     if (!f.client_id.value) return setAlert('cp-alert', 'error', 'Изберете клиент.');
     if (!(amount > 0)) return setAlert('cp-alert', 'error', 'Въведете сума.');
     if (!f.paid_on.value) return setAlert('cp-alert', 'error', 'Изберете дата.');
-    await save({ client_id: f.client_id.value, property_id: f.property_id.value || null, amount, paid_on: f.paid_on.value, method: f.method.value, note: f.note.value.trim() || null }, f.querySelector('button[type="submit"]'));
+    await save({ client_id: f.client_id.value, property_id: f.property_id.value || null, amount, paid_on: f.paid_on.value, method: f.method.value, account: f.account.value || null, note: f.note.value.trim() || null }, f.querySelector('button[type="submit"]'));
   });
   box.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => openClient(b.dataset.open)));
   if (paysPreset && byId[paysPreset]) {
@@ -4264,7 +4289,8 @@ async function renderPays(refetch = false) {
     const yes = await confirmDialog({ title: 'Записване на плащане', text: `${c.name} е платил(а) ${eur(amt)} днес?`, ok: 'Платено', icon: 'check' });
     if (!yes) return;
     const props = c.properties || [];
-    await save({ client_id: c.id, property_id: props.length === 1 ? props[0].id : null, amount: amt, paid_on: ymd(new Date()), method: props.find((p) => PAY_METHOD[p.payment_method])?.payment_method || 'bank', note: null }, b);
+    const method = props.find((p) => PAY_METHOD[p.payment_method])?.payment_method || 'bank';
+    await save({ client_id: c.id, property_id: props.length === 1 ? props[0].id : null, amount: amt, paid_on: ymd(new Date()), method, account: defaultAcct(method) || null, note: null }, b);
   }));
   box.querySelectorAll('[data-editp]').forEach((b) => b.addEventListener('click', () => {
     const x = paysRecent.find((y) => y.id === b.dataset.editp); if (x) openPayEdit(x, byId[x.client_id]);
@@ -4277,7 +4303,7 @@ function renderClientsQuiet() { if (clients.length && $('c-list')) renderClients
 
 async function loadClientPays(root, c) {
   const box = root.querySelector('[data-k="cpaylist"]'), stats = root.querySelector('[data-k="balstats"]'); if (!box) return;
-  const { data, error } = await supabase.from('client_payments').select('id,amount,paid_on,method,note,property_id,created_by').eq('client_id', c.id).order('paid_on', { ascending: false }).order('created_at', { ascending: false });
+  const { data, error } = await supabase.from('client_payments').select('id,amount,paid_on,method,account,note,property_id,created_by').eq('client_id', c.id).order('paid_on', { ascending: false }).order('created_at', { ascending: false });
   if (error) { box.innerHTML = `<div class="empty">${esc(authMessage(error))}</div>`; return; }
   const b = clientBal[c.id] || { billed: 0, paid: 0, balance: 0 };
   const tile = (l, v, cls = '') => `<div class="stat ${cls}"><div class="lbl">${l}</div><div class="val">${v}</div></div>`;
@@ -5046,6 +5072,27 @@ function setClTab(t) {
 document.querySelectorAll('[data-ctab]').forEach((b) => b.addEventListener('click', () => setClTab(b.dataset.ctab)));
 
 /* ======================= Finances ======================= */
+/* Каса: where the money physically is */
+const ACCT_KEYS = ['company', 'v_cash', 'v_bank', 'k_cash', 'k_bank'];
+function acctLabel(k) {
+  const n0 = FIN.owners?.[0]?.name || 'Вихрен', n1 = FIN.owners?.[1]?.name || 'Кристиян';
+  return { company: 'Фирмена сметка', v_cash: `${n0} — в брой`, v_bank: `${n0} — банка`, k_cash: `${n1} — в брой`, k_bank: `${n1} — банка` }[k] || 'Без посочена сметка';
+}
+// default account for a new entry: cash goes to the logged-in owner's cash, everything else to the company account
+function defaultAcct(method) {
+  const i = (FIN.owners || []).findIndex((o) => o.user_id && o.user_id === currentUserId);
+  if (method === 'cash') return i === 0 ? 'v_cash' : i === 1 ? 'k_cash' : '';
+  return 'company';
+}
+const acctOptions = (sel = '', none = '— не е посочена —') => (none ? `<option value="">${none}</option>` : '') + ACCT_KEYS.map((k) => `<option value="${k}"${k === sel ? ' selected' : ''}>${esc(acctLabel(k))}</option>`).join('');
+// keep the account in step with the payment method until the user picks one by hand
+function linkAcct(f) {
+  if (!f?.account || !f?.method) return;
+  f.account.value = defaultAcct(f.method.value);
+  f.account.addEventListener('change', () => { f.account.dataset.touched = '1'; });
+  f.method.addEventListener('change', () => { if (!f.account.dataset.touched) f.account.value = defaultAcct(f.method.value); });
+}
+
 const FIN = { social: 190, accounting: 50, solutions: 30, corpTax: 10, divTax: 5, loadH: 60, matPerHour: 1, targetMargin: 30, owners: [{ name: 'Вихрен', pct: 51 }, { name: 'Кристиян', pct: 49 }] };
 const EXP_CAT = { materials: 'Материали (кърпи, микрофибър…)', supplies: 'Препарати', transport: 'Транспорт / гориво', equipment: 'Оборудване', marketing: 'Реклама', rent: 'Наем', fees: 'Такси и банка', other: 'Друго' };
 const canFinance = () => ['owner', 'accountant'].includes(me?.role) && me?.status === 'active';
@@ -5073,7 +5120,7 @@ let finYM = ymOf(new Date());
 async function loadFinances() {
   const onlyPays = me?.role === 'manager';
   document.querySelectorAll('[data-ftab]').forEach((t) => { t.hidden = onlyPays && t.dataset.ftab !== 'pay'; });
-  document.querySelector('#sec-finances .f-tabs').style.gridTemplateColumns = onlyPays ? '1fr' : '1fr 1fr 1fr 1fr';
+  document.querySelector('#sec-finances .f-tabs').style.gridTemplateColumns = onlyPays ? '1fr' : 'repeat(5, 1fr)';
   if (onlyPays) { finTab = 'main'; return openPaysTab(); }
   const box = $('f-body');
   if (!FD) box.innerHTML = '<div class="empty">Зареждане…</div>';
@@ -5441,6 +5488,7 @@ function renderExpenses() {
           <div class="field"><label>Категория</label><select class="input" name="category">${Object.entries(EXP_CAT).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div>
           <div class="field"><label>Бележка</label><input class="input" name="note" autocomplete="off" placeholder="напр. микрофибърни кърпи"></div>
         </div>
+        <div class="field"><label>Платено от</label><select class="input" name="account">${acctOptions(defaultAcct('cash') || 'company')}</select></div>
         <div class="actions"><button class="btn" type="submit"><span class="label">${ic('plus')} Добави разход</span></button></div>
       </form>
     </div>
@@ -5451,7 +5499,7 @@ function renderExpenses() {
     </div>
     <div class="card fcard">
       <h2>Записи — ${esc(ymLabel(finYM))}</h2>
-      <div class="pay-list">${c.ex.length ? c.ex.map((e) => `<div class="pay-row"><div><b>${eur(e.amount)}</b> <span class="muted">${esc(EXP_CAT[e.category] || e.category)}</span><small>${new Date(e.spent_on).toLocaleDateString('bg-BG')}${e.note ? ' · ' + esc(e.note) : ''}${FD.names[e.created_by] ? ' · ' + esc(FD.names[e.created_by]) : ''}</small></div>${isOwner() ? `<button type="button" class="sq-btn sq-del" data-del-exp="${e.id}" title="Изтрий" aria-label="Изтрий разхода"><span class="emo">${ic('trash')}</span></button>` : ''}</div>`).join('') : '<div class="empty sm">Няма записани разходи за месеца.</div>'}</div>
+      <div class="pay-list">${c.ex.length ? c.ex.map((e) => `<div class="pay-row"><div><b>${eur(e.amount)}</b> <span class="muted">${esc(EXP_CAT[e.category] || e.category)}</span><small>${new Date(e.spent_on).toLocaleDateString('bg-BG')}${e.account ? ' · от ' + esc(acctLabel(e.account)) : ''}${e.note ? ' · ' + esc(e.note) : ''}${FD.names[e.created_by] ? ' · ' + esc(FD.names[e.created_by]) : ''}</small></div>${isOwner() ? `<button type="button" class="sq-btn sq-del" data-del-exp="${e.id}" title="Изтрий" aria-label="Изтрий разхода"><span class="emo">${ic('trash')}</span></button>` : ''}</div>`).join('') : '<div class="empty sm">Няма записани разходи за месеца.</div>'}</div>
     </div>`;
   $('f-exp').querySelector('.exp-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -5459,7 +5507,7 @@ function renderExpenses() {
     if (!(amount > 0)) return toast('Въведете сума.');
     if (!f.spent_on.value) return toast('Изберете дата.');
     const btn = f.querySelector('button'); busy(btn, true, 'Запазване…');
-    const { error } = await supabase.from('expenses').insert({ amount, spent_on: f.spent_on.value, category: f.category.value, note: f.note.value.trim() || null });
+    const { error } = await supabase.from('expenses').insert({ amount, spent_on: f.spent_on.value, category: f.category.value, account: f.account.value || null, note: f.note.value.trim() || null });
     busy(btn, false);
     if (error) return toast(authMessage(error));
     toast('Разходът е записан.'); finYM = f.spent_on.value.slice(0, 7); loadFinances();
@@ -5649,14 +5697,121 @@ function renderFinances() {
 document.querySelectorAll('[data-ftab]').forEach((t) => t.addEventListener('click', () => {
   finTab = t.dataset.ftab;
   document.querySelectorAll('[data-ftab]').forEach((x) => { x.classList.toggle('active', x === t); x.setAttribute('aria-selected', String(x === t)); });
-  $('f-body').hidden = finTab !== 'main'; $('f-exp').hidden = finTab !== 'exp'; $('f-goal').hidden = finTab !== 'goal'; $('f-pays').hidden = finTab !== 'pay';
-  document.querySelector('.fin-bar').hidden = finTab === 'goal' || finTab === 'pay';     // goals and payments aren't tied to the selected month
+  $('f-body').hidden = finTab !== 'main'; $('f-exp').hidden = finTab !== 'exp'; $('f-goal').hidden = finTab !== 'goal'; $('f-pays').hidden = finTab !== 'pay'; $('f-kasa').hidden = finTab !== 'kasa';
+  document.querySelector('.fin-bar').hidden = ['goal', 'pay', 'kasa'].includes(finTab);     // these aren't tied to the selected month
   if (finTab === 'goal') loadGoal().then(renderGoal);
+  if (finTab === 'kasa') renderKasa();
   if (finTab === 'pay') openPaysTab();
 }));
 $('f-prev').addEventListener('click', () => { finYM = ymAdd(finYM, -1); renderFinances(); });
 $('f-next').addEventListener('click', () => { finYM = ymAdd(finYM, 1); renderFinances(); });
 $('f-today').addEventListener('click', () => { finYM = ymOf(new Date()); renderFinances(); });
+
+/* ======================= Каса — where all the money is ======================= */
+let kasaFilter = '';
+async function renderKasa() {
+  const box = $('f-kasa');
+  if (!box.innerHTML) box.innerHTML = '<div class="empty">Зареждане…</div>';
+  if (!clients.length) { const { data } = await supabase.from('clients').select('id,name').order('name'); clients = data || []; }
+  if (!staffDir) await loadStaffDir();
+  const [cp, sp, ex, mv] = await Promise.all([
+    supabase.from('client_payments').select('id,client_id,amount,paid_on,method,account,note'),
+    supabase.from('staff_payments').select('id,user_id,amount,paid_on,method,account,note'),
+    supabase.from('expenses').select('id,amount,spent_on,category,account,note'),
+    supabase.from('cash_moves').select('*'),
+  ]);
+  const err = cp.error || sp.error || ex.error || mv.error;
+  if (err) { box.innerHTML = `<div class="empty">${esc(authMessage(err))}</div>`; return; }
+  const cname = Object.fromEntries(clients.map((c) => [c.id, c.name]));
+  // every movement as {date, acct, amount (+in/−out), what, src, id, table}
+  const rows = [];
+  (cp.data || []).forEach((x) => rows.push({ d: x.paid_on, a: x.account, v: +x.amount, what: `Плащане от ${cname[x.client_id] || 'клиент'}`, sub: [PAY_METHOD[x.method], x.note].filter(Boolean).join(' · '), t: 'client_payments', id: x.id }));
+  (sp.data || []).forEach((x) => rows.push({ d: x.paid_on, a: x.account, v: -x.amount, what: `Заплата · ${dirName(x.user_id) || 'служител'}`, sub: x.note || '', t: 'staff_payments', id: x.id }));
+  (ex.data || []).forEach((x) => rows.push({ d: x.spent_on, a: x.account, v: -x.amount, what: `Разход · ${EXP_CAT[x.category] || x.category}`, sub: x.note || '', t: 'expenses', id: x.id }));
+  (mv.data || []).forEach((x) => {
+    if (x.kind === 'transfer') {
+      rows.push({ d: x.moved_on, a: x.from_acct, v: -x.amount, what: `Прехвърляне към ${acctLabel(x.to_acct)}`, sub: x.note || '', t: 'cash_moves', id: x.id, mv: true });
+      rows.push({ d: x.moved_on, a: x.to_acct, v: +x.amount, what: `Прехвърляне от ${acctLabel(x.from_acct)}`, sub: x.note || '', t: 'cash_moves', id: x.id, mv: true });
+    } else {
+      rows.push({ d: x.moved_on, a: x.to_acct || x.from_acct, v: x.to_acct ? +x.amount : -x.amount, what: 'Корекция / начално салдо', sub: x.note || '', t: 'cash_moves', id: x.id, mv: true });
+    }
+  });
+  rows.sort((a, b) => (b.d || '').localeCompare(a.d || ''));
+  const bal = Object.fromEntries(ACCT_KEYS.map((k) => [k, 0])); let none = 0, noneN = 0;
+  rows.forEach((r) => { if (r.a) bal[r.a] += r.v; else { none += r.v; noneN++; } });
+  const total = ACCT_KEYS.reduce((t, k) => t + bal[k], 0);
+  const canEdit = ['owner', 'accountant'].includes(me?.role);
+  const tile = (k) => `<button type="button" class="stat kasa-tile${kasaFilter === k ? ' on' : ''}${bal[k] < -0.005 ? ' neg' : ''}" data-kf="${k}"><div class="lbl">${esc(acctLabel(k))}</div><div class="val">${eur(bal[k])}</div></button>`;
+  const shown = rows.filter((r) => (kasaFilter === 'none' ? !r.a : !kasaFilter || r.a === kasaFilter)).slice(0, 150);
+  box.innerHTML = `
+    <div class="kasa-total"><span>Общо пари</span><b>${eur(total)}</b>${noneN ? `<small>+ ${eur(none)} в ${noneN} записа без посочена сметка</small>` : ''}</div>
+    <div class="kasa-grid">${ACCT_KEYS.map(tile).join('')}${noneN ? `<button type="button" class="stat kasa-tile warn${kasaFilter === 'none' ? ' on' : ''}" data-kf="none"><div class="lbl">Без посочена сметка</div><div class="val">${eur(none)}</div></button>` : ''}</div>
+    ${canEdit ? `<div class="kasa-forms">
+      <form class="card fcard pay-form" id="kasa-tr" novalidate>
+        <h2>Прехвърляне</h2>
+        <p class="note">Пари, преместени от едно място на друго — напр. внасяне на кеш в банката или пари, дадени на съдружника.</p>
+        <div class="two"><div class="field"><label>От</label><select class="input" name="from">${acctOptions('', '')}</select></div><div class="field"><label>Към</label><select class="input" name="to">${acctOptions('company', '')}</select></div></div>
+        <div class="two"><div class="field"><label>Сума (€)</label><input class="input" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0,00"></div><div class="field"><label>Дата</label><input class="input" name="d" type="date" value="${ymd(new Date())}"></div></div>
+        <div class="field"><label>Бележка</label><input class="input" name="note" autocomplete="off" placeholder="напр. внесен кеш в ОББ"></div>
+        <div class="actions"><button class="btn" type="submit"><span class="label">Запиши прехвърлянето</span></button></div>
+      </form>
+      <form class="card fcard pay-form" id="kasa-adj" novalidate>
+        <h2>Начално салдо / корекция</h2>
+        <p class="note">Въведете колко пари реално има на мястото днес. Приложението записва разликата като корекция.</p>
+        <div class="two"><div class="field"><label>Сметка</label><select class="input" name="acct">${acctOptions('company', '')}</select></div><div class="field"><label>Реална наличност (€)</label><input class="input" name="real" type="number" step="0.01" inputmode="decimal" placeholder="0,00"></div></div>
+        <p class="note" id="kasa-adj-diff"></p>
+        <div class="field"><label>Бележка</label><input class="input" name="note" autocomplete="off" placeholder="напр. начално салдо по извлечение"></div>
+        <div class="actions"><button class="btn" type="submit"><span class="label">Запиши корекцията</span></button></div>
+      </form>
+    </div>` : ''}
+    <div class="card fcard">
+      <h2>Движения${kasaFilter ? ' — ' + esc(kasaFilter === 'none' ? 'без посочена сметка' : acctLabel(kasaFilter)) + ' <button type="button" class="link-btn kasa-clear">покажи всички</button>' : ''}</h2>
+      ${shown.length ? `<div class="pay-list">${shown.map((r) => `<div class="pay-row kasa-row"><div><b class="${r.v < 0 ? 'out' : 'in'}">${r.v < 0 ? '−' : '+'}${eur(Math.abs(r.v))}</b> · ${esc(r.what)}<small>${fmtD(r.d)}${r.a ? ' · ' + esc(acctLabel(r.a)) : ''}${r.sub ? ' · ' + esc(r.sub) : ''}</small>
+        ${!r.a && canEdit && r.t !== 'cash_moves' ? `<select class="input kasa-assign" data-t="${r.t}" data-id="${r.id}" aria-label="Посочете сметка">${acctOptions('', 'Посочете сметка…')}</select>` : ''}</div>
+        ${r.mv && isOwner() ? `<button type="button" class="sq-btn sm" data-delmv="${r.id}" title="Изтрий" aria-label="Изтрий движението">${ic('trash')}</button>` : ''}</div>`).join('')}</div>` : '<div class="empty sm">Няма движения.</div>'}
+    </div>`;
+  box.querySelectorAll('[data-kf]').forEach((b) => b.addEventListener('click', () => { kasaFilter = kasaFilter === b.dataset.kf ? '' : b.dataset.kf; renderKasa(); }));
+  box.querySelector('.kasa-clear')?.addEventListener('click', () => { kasaFilter = ''; renderKasa(); });
+  box.querySelectorAll('.kasa-assign').forEach((sel) => sel.addEventListener('change', async () => {
+    if (!sel.value) return;
+    const { error } = await supabase.from(sel.dataset.t).update({ account: sel.value }).eq('id', sel.dataset.id);
+    if (error) return toast(authMessage(error));
+    toast('Сметката е посочена.'); renderKasa();
+  }));
+  box.querySelectorAll('[data-delmv]').forEach((b) => b.addEventListener('click', async () => {
+    if (!(await confirmDialog({ title: 'Изтриване на движението?', text: 'Прехвърлянето или корекцията ще бъде изтрита и салдата ще се преизчислят.', ok: 'Изтрий' }))) return;
+    const { error } = await supabase.from('cash_moves').delete().eq('id', b.dataset.delmv);
+    if (error) return toast(authMessage(error));
+    toast('Движението е изтрито.'); renderKasa();
+  }));
+  const tr = $('kasa-tr');
+  tr?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const amount = Number(String(tr.amount.value).replace(',', '.'));
+    if (tr.from.value === tr.to.value) return toast('Изберете две различни места.');
+    if (!(amount > 0)) return toast('Въведете сума.');
+    const btn = tr.querySelector('button[type="submit"]'); busy(btn, true, 'Запазване…');
+    const { error } = await supabase.from('cash_moves').insert({ kind: 'transfer', from_acct: tr.from.value, to_acct: tr.to.value, amount, moved_on: tr.d.value || ymd(new Date()), note: tr.note.value.trim() || null });
+    busy(btn, false);
+    if (error) return toast(authMessage(error));
+    toast('Прехвърлянето е записано.'); renderKasa();
+  });
+  const adj = $('kasa-adj');
+  const diffOf = () => { const real = Number(String(adj.real.value).replace(',', '.')); return adj.real.value === '' || isNaN(real) ? null : Math.round((real - bal[adj.acct.value]) * 100) / 100; };
+  const showDiff = () => { const d = diffOf(); $('kasa-adj-diff').textContent = d === null ? `В приложението сега: ${eur(bal[adj.acct.value])}` : d === 0 ? 'Съвпада — няма нужда от корекция.' : `Корекция: ${d > 0 ? '+' : '−'}${eur(Math.abs(d))}`; };
+  adj?.addEventListener('input', showDiff); adj?.acct.addEventListener('change', showDiff); if (adj) showDiff();
+  adj?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const d = diffOf();
+    if (d === null) return toast('Въведете реалната наличност.');
+    if (d === 0) return toast('Няма разлика за записване.');
+    const btn = adj.querySelector('button[type="submit"]'); busy(btn, true, 'Запазване…');
+    const { error } = await supabase.from('cash_moves').insert({ kind: 'adjust', from_acct: d < 0 ? adj.acct.value : null, to_acct: d > 0 ? adj.acct.value : null, amount: Math.abs(d), moved_on: ymd(new Date()), note: adj.note.value.trim() || null });
+    busy(btn, false);
+    if (error) return toast(authMessage(error));
+    toast('Корекцията е записана.'); renderKasa();
+  });
+}
 
 /* ======================= Monthly PDF reports ======================= */
 let pdfReady = null;
@@ -6156,6 +6311,7 @@ function staffFileHTML(p, perms) {
           <div class="field"><label>Начин</label><select class="input" name="method"><option value="cash">В брой</option><option value="bank">Банков превод</option></select></div>
           <div class="field"><label>Бележка</label><input class="input" name="note" autocomplete="off" placeholder="напр. заплата октомври"></div>
         </div>
+        ${['owner', 'accountant'].includes(me?.role) ? `<div class="field"><label>Платено от</label><select class="input" name="account">${acctOptions()}</select></div>` : ''}
         <div class="actions"><button class="btn" type="submit"><span class="label">+ Добави плащане</span></button></div>
       </form>` : ''}
       <div data-k="paylist"><div class="empty">Зареждане…</div></div>
@@ -6411,12 +6567,12 @@ function mountStaffFile(root, p, perms) {
   // ---- payments
   const payBox = q('[data-k="paylist"]');
   const loadPays = async () => {
-    const { data, error } = await supabase.from('staff_payments').select('id,amount,paid_on,method,note').eq('user_id', p.id).order('paid_on', { ascending: false }).order('created_at', { ascending: false });
+    const { data, error } = await supabase.from('staff_payments').select('id,amount,paid_on,method,account,note').eq('user_id', p.id).order('paid_on', { ascending: false }).order('created_at', { ascending: false });
     if (error) { payBox.innerHTML = `<div class="empty">${esc(authMessage(error))}</div>`; return; }
     const rows = data || [];
     const total = rows.reduce((t, r) => t + Number(r.amount), 0);
     payBox.innerHTML = rows.length ? `<div class="pay-total">Общо изплатено: <b>${eur(total)}</b></div><div class="pay-list">${rows.map((r) => `
-      <div class="pay-row"><div><b>${eur(r.amount)}</b><small>${fromLocal(r.paid_on).toLocaleDateString('bg-BG')} · ${r.method === 'bank' ? 'Банков превод' : 'В брой'}${r.note ? ' · ' + esc(r.note) : ''}</small></div>
+      <div class="pay-row"><div><b>${eur(r.amount)}</b><small>${fromLocal(r.paid_on).toLocaleDateString('bg-BG')} · ${r.method === 'bank' ? 'Банков превод' : 'В брой'}${r.account ? ' · от ' + esc(acctLabel(r.account)) : ''}${r.note ? ' · ' + esc(r.note) : ''}</small></div>
       ${isOwner() ? `<button type="button" class="sq-btn sm" data-delpay="${r.id}" title="Изтрий" aria-label="Изтрий плащането">${ic('trash')}</button>` : ''}</div>`).join('')}</div>`
       : '<div class="empty">Все още няма плащания.</div>';
   };
@@ -6427,13 +6583,14 @@ function mountStaffFile(root, p, perms) {
     if (error) return alert('error', authMessage(error));
     toast('Плащането е изтрито.'); loadPays(); mountNumbersAgain();
   });
+  linkAcct(q('.pay-form'));
   q('.pay-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = e.target; const amount = Number(String(f.amount.value).replace(',', '.'));
     if (!amount || amount <= 0) return alert('error', 'Въведете сума.');
     if (!f.paid_on.value) return alert('error', 'Изберете дата.');
     const btn = f.querySelector('button'); busy(btn, true, 'Запазване…');
-    const { error } = await supabase.from('staff_payments').insert({ user_id: p.id, amount, paid_on: f.paid_on.value, method: f.method.value, note: f.note.value.trim() || null });
+    const { error } = await supabase.from('staff_payments').insert({ user_id: p.id, amount, paid_on: f.paid_on.value, method: f.method.value, account: f.account?.value || null, note: f.note.value.trim() || null });
     busy(btn, false);
     if (error) return alert('error', authMessage(error));
     f.amount.value = ''; f.note.value = ''; alert();
