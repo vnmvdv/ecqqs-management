@@ -1499,7 +1499,7 @@
         </div>
       </button>
       <button class="btn secondary" id="logout-btn">Изход</button>
-      <div class="version">v0.54 — заявки и история на плащанията</div>
+      <div class="version">v0.55 — цена на почистване, салда от 1.12</div>
     </div>
   </aside>
 
@@ -3437,12 +3437,17 @@ function perVisitOf(p) {
   const per = s ? schPerMonth(s) : 0;                 // monthly fee spread over the month's cleanings
   return per > 0 ? price / per : null;
 }
+// a cleaning's price: its own price if set (imported history, trials at 0 €), otherwise the property's price per visit
+const hasOwnPrice = (r) => r && r.price !== null && r.price !== undefined;
+const priceOf = (r, prop) => (hasOwnPrice(r) ? Number(r.price) : (prop ? perVisitOf(prop) : null));
+// everything before this date was settled in the old CRM: client debts and staff wages are counted from here on
+const BAL_FROM = new Date(2026, 11, 1), BAL_FROM_YMD = '2026-12-01';
 async function loadBalances() {
   if (!['owner', 'manager', 'accountant'].includes(me?.role)) { clientBal = {}; return; }
   try { await waitFor(() => window.rrule); } catch { return; }
   const [{ data: evs }, { data: pays }] = await Promise.all([
-    supabase.from('events').select('id,property_id,start_at,end_at,all_day,recurrence,exdates').not('property_id', 'is', null),
-    supabase.from('client_payments').select('client_id,amount'),
+    supabase.from('events').select('id,property_id,start_at,end_at,all_day,recurrence,exdates,price').not('property_id', 'is', null),
+    supabase.from('client_payments').select('client_id,amount,paid_on'),
   ]);
   const propById = {};
   clients.forEach((c) => (c.properties || []).forEach((p) => { propById[p.id] = { p, c }; }));
@@ -3450,11 +3455,12 @@ async function loadBalances() {
   const B = (cid) => (bal[cid] ||= { billed: 0, paid: 0, visits: 0, perVisit: null });
   for (const ev of evs || []) {
     const ref = propById[ev.property_id]; if (!ref) continue;
-    const pv = perVisitOf(ref.p); if (!pv) continue;
-    const done = expandEvents([ev], now).filter((b) => b.e <= now).length;
-    const b = B(ref.c.id); b.billed += done * pv; b.visits += done; b.perVisit = pv;
+    const pv = priceOf(ev, ref.p); if (!pv) continue;
+    const done = expandEvents([ev], now).filter((b) => b.e <= now && b.s >= BAL_FROM).length;
+    if (!done) continue;
+    const b = B(ref.c.id); b.billed += done * pv; b.visits += done; b.perVisit = perVisitOf(ref.p) || pv;
   }
-  for (const x of pays || []) B(x.client_id).paid += Number(x.amount) || 0;
+  for (const x of pays || []) if (x.paid_on >= BAL_FROM_YMD) B(x.client_id).paid += Number(x.amount) || 0;
   for (const [cid, b] of Object.entries(bal)) b.balance = b.billed - b.paid;
   clientBal = bal;
 }
@@ -4763,7 +4769,7 @@ let staffNums = {};   // user_id -> staffCalc result
 async function loadStaffNumbers() {
   try { await waitFor(() => window.rrule); } catch { return; }
   const [{ data: evs }, { data: pays }] = await Promise.all([
-    supabase.from('events').select('id,start_at,end_at,all_day,recurrence,exdates,property_id,event_assignees(user_id)'),
+    supabase.from('events').select('id,start_at,end_at,all_day,recurrence,exdates,price,property_id,event_assignees(user_id)'),
     supabase.from('staff_payments').select('user_id,amount,paid_on'),
   ]);
   const props = canManageStaff() ? await loadPropPrices() : null;
@@ -5084,7 +5090,7 @@ async function fetchFinData() {
     await waitFor(() => window.rrule);
     const [st, ev, pr, cl, sd, pf, cp, sp, ex] = await Promise.all([
       supabase.from('app_settings').select('value').eq('key', 'finance').maybeSingle(),
-      supabase.from('events').select('id,start_at,end_at,all_day,recurrence,exdates,property_id,event_assignees(user_id)'),
+      supabase.from('events').select('id,start_at,end_at,all_day,recurrence,exdates,price,property_id,event_assignees(user_id)'),
       supabase.from('properties').select('id,client_id,name,kind,price,price_model,schedule,status'),
       supabase.from('clients').select('id,name'),
       supabase.from('staff_details').select('id,hourly_rate'),
@@ -5103,9 +5109,9 @@ async function fetchFinData() {
     const horizon = ymStart(ymAdd(ymOf(now), 4));
     const blocks = expandEvents(ev.data || [], horizon).map((b) => {
       const h = (b.e - b.s) / 3600000, who = (b.r.event_assignees || []).map((a) => a.user_id);
-      const prop = b.r.property_id ? props[b.r.property_id] : null, pv = prop ? perVisitOf(prop) : null;
-      return { ym: ymOf(b.s), done: b.e <= now, h, ph: h * who.length, wage: who.reduce((t, u) => t + h * (rate[u] ?? 13), 0),
-        rev: pv || 0, prop, unassigned: !who.length && !!prop, unpriced: !!prop && !pv };
+      const prop = b.r.property_id ? props[b.r.property_id] : null, pv = priceOf(b.r, prop);
+      return { ym: ymOf(b.s), s: b.s, done: b.e <= now, h, ph: h * who.length, wage: who.reduce((t, u) => t + h * (rate[u] ?? 13), 0),
+        rev: pv || 0, prop, unassigned: !who.length && !!prop, unpriced: !!prop && !pv && !hasOwnPrice(b.r) };
     });
     const first = [...blocks.map((b) => b.ym), ...(cp.data || []).map((x) => x.paid_on.slice(0, 7)), ...(ex.data || []).map((x) => x.spent_on.slice(0, 7))].sort()[0] || ymOf(now);
     FD = { blocks, props, cname, now, first, cpays: cp.data || [], spays: sp.data || [], exps: ex.data || [], names: Object.fromEntries((pf.data || []).map((p) => [p.id, fullName(p) || p.email])) };
@@ -5505,10 +5511,10 @@ function renderFinances() {
   const paidStaff = FD.spays.filter((x) => inM(x.paid_on)).reduce((t, x) => t + Number(x.amount), 0);
   const spent = c.ex.reduce((t, e) => t + Number(e.amount), 0);
   // balances to date
-  const billed = {}; FD.blocks.filter((b) => b.done && b.prop && b.rev).forEach((b) => { billed[b.prop.client_id] = (billed[b.prop.client_id] || 0) + b.rev; });
-  FD.cpays.forEach((x) => { billed[x.client_id] = (billed[x.client_id] || 0) - Number(x.amount); });
+  const billed = {}; FD.blocks.filter((b) => b.done && b.prop && b.rev && b.s >= BAL_FROM).forEach((b) => { billed[b.prop.client_id] = (billed[b.prop.client_id] || 0) + b.rev; });
+  FD.cpays.filter((x) => x.paid_on >= BAL_FROM_YMD).forEach((x) => { billed[x.client_id] = (billed[x.client_id] || 0) - Number(x.amount); });
   const owe = Object.values(billed).filter((v) => v > 0.5).reduce((t, v) => t + v, 0), pre = -Object.values(billed).filter((v) => v < -0.5).reduce((t, v) => t + v, 0);
-  const earned = FD.blocks.filter((b) => b.done).reduce((t, b) => t + b.wage, 0), paidAll = FD.spays.reduce((t, x) => t + Number(x.amount), 0);
+  const earned = FD.blocks.filter((b) => b.done && b.s >= BAL_FROM).reduce((t, b) => t + b.wage, 0), paidAll = FD.spays.filter((x) => x.paid_on >= BAL_FROM_YMD).reduce((t, x) => t + Number(x.amount), 0);
 
   // per property
   const perProp = (set) => {
@@ -5717,7 +5723,7 @@ async function reportCalendar(ym) {
   const [ms, me2] = monthRange(ym);
   await waitFor(() => window.rrule);
   const [{ data: evs, error }, { data: profs }, { data: props }] = await Promise.all([
-    supabase.from('events').select('id,title,location,description,start_at,end_at,all_day,recurrence,exdates,property_id,event_assignees(user_id)'),
+    supabase.from('events').select('id,title,location,description,start_at,end_at,all_day,recurrence,exdates,price,property_id,event_assignees(user_id)'),
     loadStaffDir(true).then((d) => ({ data: Object.values(d) })),
     supabase.from('properties').select('id,name,address,neighbourhood,city,client_id'),
   ]);
@@ -5764,16 +5770,18 @@ async function reportClients(ym) {
   await waitFor(() => window.rrule);
   const [{ data: cls, error }, { data: evs }, { data: pays }] = await Promise.all([
     supabase.from('clients').select('*, properties(*)').order('name'),
-    supabase.from('events').select('id,start_at,end_at,all_day,recurrence,exdates,property_id').not('property_id', 'is', null),
+    supabase.from('events').select('id,start_at,end_at,all_day,recurrence,exdates,price,property_id').not('property_id', 'is', null),
     supabase.from('client_payments').select('client_id,amount,paid_on'),
   ]);
   if (error) throw error;
   const blocks = expandEvents(evs || [], me2);
+  const propAll = {}; (cls || []).forEach((c) => (c.properties || []).forEach((p) => { propAll[p.id] = p; }));
   const byProp = {};
   for (const b of blocks) {
-    const t = (byProp[b.r.property_id] ||= { done: 0, plan: 0, past: 0 });
-    if (b.s >= ms && b.s < me2) { t.plan++; if (b.e <= now) t.done++; }
-    if (b.e <= now && b.e <= me2) t.past++;               // done cleanings up to the end of the month → billed
+    const t = (byProp[b.r.property_id] ||= { done: 0, plan: 0, past: 0, revDone: 0, revPlan: 0, billed: 0 });
+    const pr0 = priceOf(b.r, propAll[b.r.property_id]) || 0;
+    if (b.s >= ms && b.s < me2) { t.plan++; t.revPlan += pr0; if (b.e <= now) { t.done++; t.revDone += pr0; } }
+    if (b.e <= now && b.e <= me2) { t.past++; if (b.s >= BAL_FROM) t.billed += pr0; }   // done cleanings up to the end of the month → billed
   }
   const rows = []; const T = { rev: 0, revPlan: 0, paid: 0, bal: 0, n: 0, nPlan: 0 };
   const statusCount = {};
@@ -5782,13 +5790,13 @@ async function reportClients(ym) {
     const props = (c.properties || []).length ? c.properties : [null];
     const paidM = (pays || []).filter((x) => x.client_id === c.id && x.paid_on >= ymd(ms) && x.paid_on < ymd(me2)).reduce((t, x) => t + Number(x.amount), 0);
     let billed = 0;
-    (c.properties || []).forEach((p) => { billed += (byProp[p.id]?.past || 0) * (perVisitOf(p) || 0); });
-    const paidAll = (pays || []).filter((x) => x.client_id === c.id && x.paid_on < ymd(me2)).reduce((t, x) => t + Number(x.amount), 0);
+    (c.properties || []).forEach((p) => { billed += byProp[p.id]?.billed || 0; });
+    const paidAll = (pays || []).filter((x) => x.client_id === c.id && x.paid_on >= BAL_FROM_YMD && x.paid_on < ymd(me2)).reduce((t, x) => t + Number(x.amount), 0);
     const bal = billed - paidAll;
     T.paid += paidM; T.bal += bal;
     props.forEach((p, i) => {
-      const pv = p ? perVisitOf(p) || 0 : 0, m = p ? byProp[p.id] || { done: 0, plan: 0 } : { done: 0, plan: 0 };
-      T.rev += m.done * pv; T.revPlan += m.plan * pv; T.n += m.done; T.nPlan += m.plan;
+      const m = p ? byProp[p.id] || { done: 0, plan: 0, revDone: 0, revPlan: 0 } : { done: 0, plan: 0, revDone: 0, revPlan: 0 };
+      T.rev += m.revDone; T.revPlan += m.revPlan; T.n += m.done; T.nPlan += m.plan;
       const ct = p ? contractState(p) : null;
       rows.push([
         { stack: [{ text: c.name + (c.vip ? '  VIP' : ''), bold: true }, { text: CL_STATUS[c.status] || c.status, style: 'small' }] },
@@ -5797,7 +5805,7 @@ async function reportClients(ym) {
         p ? { stack: [{ text: SERVICE[p.service_type] || '—' }, { text: p.schedule ? schText(p.schedule) : (p.schedule_note || '—'), style: 'small' }] } : '',
         p && p.price ? { stack: [rpR(pEur(p.price)), rpR(PRICE_MODEL[p.price_model] || '', { style: 'small' }), rpR([PAY_METHOD[p.payment_method], p.invoice ? 'фактура' : ''].filter(Boolean).join(' · '), { style: 'small' })] } : rpR('—'),
         rpR(p ? `${m.done} / ${m.plan}` : ''),
-        rpR(p ? pEur(m.done * pv) : ''),
+        rpR(p ? pEur(m.revDone) : ''),
         i === 0 ? rpR(pEur(paidM)) : '',
         i === 0 ? rpR(Math.abs(bal) < 0.5 ? '0,00 €' : (bal > 0 ? 'дължи ' : 'предпл. ') + pEur(Math.abs(bal)), { color: bal > 0.5 ? RP.accent : bal < -0.5 ? RP.ok : RP.ink, bold: Math.abs(bal) >= 0.5 }) : '',
         p ? { stack: [{ text: p.contract_signed ? (p.contract_number ? '№ ' + p.contract_number : 'подписан') : 'няма', color: p.contract_signed ? RP.ink : RP.muted }, ...(p.contract_end ? [{ text: 'до ' + pDate(p.contract_end), style: 'small', color: ct?.k === 'expired' ? RP.accent : RP.muted }] : [])] } : '',
@@ -6016,8 +6024,8 @@ async function staffNumbers(userId, rate) {
   const wantProfit = canManageStaff();
   const [{ data: evs, error: e1 }, { data: pays, error: e2 }, props] = await Promise.all([
     wantProfit
-      ? supabase.from('events').select('id,start_at,end_at,all_day,recurrence,exdates,property_id,event_assignees(user_id)')
-      : supabase.from('events').select('id,start_at,end_at,all_day,recurrence,exdates,property_id,event_assignees!inner(user_id)').eq('event_assignees.user_id', userId),
+      ? supabase.from('events').select('id,start_at,end_at,all_day,recurrence,exdates,price,property_id,event_assignees(user_id)')
+      : supabase.from('events').select('id,start_at,end_at,all_day,recurrence,exdates,price,property_id,event_assignees!inner(user_id)').eq('event_assignees.user_id', userId),
     supabase.from('staff_payments').select('amount,paid_on').eq('user_id', userId),
     wantProfit ? loadPropPrices() : null,
   ]);
@@ -6041,20 +6049,20 @@ function staffCalc(evs, pays, rate, props) {
   const nEnd = new Date(now.getFullYear(), now.getMonth() + 2, 1);
   const blocks = expandEvents(evs, nEnd);
   const h = (b) => (b.e - b.s) / 3600000;
-  let all = 0, month = 0, monthPlan = 0, nextPlan = 0;
+  let all = 0, month = 0, monthPlan = 0, nextPlan = 0, since = 0;
   let cAll = 0, cMonth = 0, cMonthPlan = 0, cNext = 0;          // number of cleanings
   const P = () => ({ rev: 0, wage: 0, over: 0, mat: 0, h: 0, n: 0, unpriced: 0 });
   const pr = props ? { all: P(), month: P(), monthPlan: P(), nextPlan: P() } : null;
   const addP = (k, b) => {
     const t = pr[k], hh = h(b), prop = b.r?.property_id ? props[b.r.property_id] : null;
-    const pv = prop ? perVisitOf(prop) : null;
-    if (!pv) { if (prop) t.unpriced++; return; }                  // not a paid cleaning (or no price yet)
+    const pv = priceOf(b.r, prop);
+    if (!pv) { if (prop && !hasOwnPrice(b.r)) t.unpriced++; return; }   // not a paid cleaning (or no price yet)
     const people = Math.max(1, (b.r.event_assignees || []).length);
     t.rev += pv / people; t.wage += hh * rate; t.over += hh * BIZ.overheadPerHour; t.mat += hh * BIZ.matPerHour; t.h += hh; t.n++;
   };
   for (const b of blocks) {
     const done = b.e <= now, inM = b.s >= mStart && b.s < nStart, inN = b.s >= nStart && b.s < nEnd;
-    if (done) { all += h(b); cAll++; }
+    if (done) { all += h(b); cAll++; if (b.s >= BAL_FROM) since += h(b); }
     if (inM) { monthPlan += h(b); cMonthPlan++; if (done) { month += h(b); cMonth++; } }
     if (inN) { nextPlan += h(b); cNext++; }
     if (pr) { if (done) addP('all', b); if (inM) { addP('monthPlan', b); if (done) addP('month', b); } if (inN) addP('nextPlan', b); }
@@ -6062,12 +6070,12 @@ function staffCalc(evs, pays, rate, props) {
   if (pr) for (const t of Object.values(pr)) {
     t.pre = t.rev - t.wage - t.over - t.mat; t.tax = t.pre > 0 ? t.pre * BIZ.corpTax / 100 : 0; t.net = t.pre - t.tax;
   }
-  let paidAll = 0, paidMonth = 0;
+  let paidAll = 0, paidMonth = 0, paidSince = 0;
   for (const p of pays) {
-    const amt = Number(p.amount) || 0; paidAll += amt;
+    const amt = Number(p.amount) || 0; paidAll += amt; if (p.paid_on >= BAL_FROM_YMD) paidSince += amt;
     if (fromLocal(p.paid_on) >= mStart && fromLocal(p.paid_on) < nStart) paidMonth += amt;
   }
-  return { all, month, monthPlan, nextPlan, cAll, cMonth, cMonthPlan, cNext, paidAll, paidMonth, owed: all * rate - paidAll,
+  return { all, month, monthPlan, nextPlan, cAll, cMonth, cMonthPlan, cNext, paidAll, paidMonth, owed: since * rate - paidSince,   // wages before BAL_FROM were settled in the old CRM
     payMonth: monthPlan * rate, payNext: nextPlan * rate, mStart, nStart, profit: pr };
 }
 
