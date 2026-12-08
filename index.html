@@ -3182,7 +3182,10 @@ function hopLabel() {
   next.querySelector('.lbl').textContent = hop.side > 0 && hop.n ? '+' + txt(hop.n) : 'напред';
   prev.classList.toggle('on', hop.side < 0); next.classList.toggle('on', hop.side > 0);
 }
+// the count freezes the moment the finger / mouse is released (FullCalendar reports the drop a bit later)
+function hopFreeze() { clearInterval(hop.timer); hop.frozen = true; }
 function hopTrack(e) {
+  if (hop.frozen) return;
   const p = e.touches?.[0] || e; hop.x = p.clientX; hop.y = p.clientY;
   const r = $('cal').getBoundingClientRect(), w = 64;
   const side = hop.y < r.top || hop.y > r.bottom ? 0 : hop.x <= r.left + w ? -1 : hop.x >= r.right - w ? 1 : 0;
@@ -3195,12 +3198,14 @@ function hopStart() {
   if (!canManageCal()) return;
   const r = $('cal').getBoundingClientRect(), { prev, next } = hopEls();
   for (const [el, left] of [[prev, r.left], [next, r.right - 64]]) Object.assign(el.style, { left: left + 'px', top: r.top + 'px', height: r.height + 'px', display: 'flex' });
-  hop.side = 0; hop.n = 0; hopLabel();
+  hop.side = 0; hop.n = 0; hop.frozen = false; hopLabel();
+  for (const t of ['mouseup', 'touchend', 'pointerup']) document.addEventListener(t, hopFreeze, true);
   document.addEventListener('mousemove', hopTrack, true); document.addEventListener('touchmove', hopTrack, { capture: true, passive: true }); document.addEventListener('pointermove', hopTrack, true);
 }
 function hopStop(info) {
   document.removeEventListener('mousemove', hopTrack, true); document.removeEventListener('touchmove', hopTrack, true); document.removeEventListener('pointermove', hopTrack, true);
-  clearInterval(hop.timer);
+  for (const t of ['mouseup', 'touchend', 'pointerup']) document.removeEventListener(t, hopFreeze, true);
+  clearInterval(hop.timer); hop.frozen = false;
   if (hop.els) { hop.els.prev.style.display = 'none'; hop.els.next.style.display = 'none'; }
   const n = hop.side * hop.n; hop.side = 0; hop.n = 0;
   if (!n) return;
