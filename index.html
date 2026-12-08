@@ -697,8 +697,10 @@
   .kasa-forms { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
   @media (max-width: 860px) { .kasa-forms { grid-template-columns: 1fr; } }
   .kasa-row b.in { color: var(--ok); } .kasa-row b.out { color: var(--accent); }
-  .cal-hop { position: fixed; z-index: 60; width: 64px; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 6px; background: rgba(17,17,17,.08); border: 2px dashed rgba(17,17,17,.35); color: var(--ink); font-family: var(--font-ui); font-size: 11px; font-weight: 700; text-align: center; pointer-events: none; transition: background .15s; }
+  .cal-hop { position: fixed; z-index: 60; width: 48px; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 6px; background: rgba(17,17,17,.08); border: 2px dashed rgba(17,17,17,.35); color: var(--ink); font-family: var(--font-ui); font-size: 11px; font-weight: 700; text-align: center; pointer-events: none; transition: background .15s; }
   .cal-hop .arr { font-size: 20px; }
+  .cal-hop .lbl { writing-mode: vertical-rl; transform: rotate(180deg); letter-spacing: .06em; text-transform: uppercase; font-size: 10px; }
+  .cal-hop.next .lbl { transform: none; }
   .cal-hop.on { background: var(--ink); color: var(--paper); border-color: var(--ink); }
   .kasa-old { margin-top: 14px; }
   .kasa-old summary { cursor: pointer; font-size: 13px; color: var(--muted); padding: 6px 0; }
@@ -1522,7 +1524,7 @@
         </div>
       </button>
       <button class="btn secondary" id="logout-btn">Изход</button>
-      <div class="version">v0.58 — влачене към следващи седмици</div>
+      <div class="version">v0.59 — влачене през седмиците като в Google</div>
     </div>
   </aside>
 
@@ -2975,7 +2977,7 @@ async function showCalendar() {
         if (calendar.view.type === 'dayGridMonth') { const st = fromLocal(ymd(info.date), '09:00'); openEventForm({ start: st, end: new Date(st.getTime() + 3600000), allDay: false }); }
       },
       eventClick: (info) => { info.jsEvent.preventDefault(); openEventView(info.event); },
-      eventDrop: (info) => { if (hop.ignoreDrop) { info.revert(); return; } moveEvent(info); },
+      eventDrop: moveEvent,
       eventResize: moveEvent,
       eventDragStart: hopStart, eventDragStop: hopStop,
     });
@@ -3157,17 +3159,15 @@ function choiceDialog({ title, text = '', options }) {
   });
 }
 
-/* Dragging a cleaning past the visible days: hold it over the ◀ / ▶ strip at the calendar's edge
-   and it counts weeks (or days / months, depending on the view); drop it there to move it that far. */
-const hop = { n: 0, side: 0, timer: null, ignoreDrop: false, els: null, x: 0, y: 0 };
+/* Dragging a cleaning past the visible days (like Google Calendar): hold it at the left / right edge
+   and the calendar turns to the previous / next week (day, 3 days or month, depending on the view)
+   while you keep holding it — then drop it on the day and time you want. */
+const hop = { side: 0, timer: null, els: null };
 // a dialog window itself never scrolls (only its inner area) — older browsers without overflow:clip
 document.addEventListener('scroll', (e) => { const t = e.target; if (t instanceof HTMLDialogElement && t.classList.contains('sheet') && (t.scrollTop || t.scrollLeft)) { t.scrollTop = 0; t.scrollLeft = 0; } }, true);
-function hopUnit() {
+function hopWord() {
   const t = calendar?.view.type;
-  if (t === 'dayGridMonth') return { months: 1, one: 'месец', many: 'месеца' };
-  if (t === 'timeGridDay') return { days: 1, one: 'ден', many: 'дни' };
-  if (t === 'timeGrid3') return { days: 3, one: '3 дни', many: '× 3 дни' };
-  return { days: 7, one: 'седмица', many: 'седмици' };
+  return t === 'dayGridMonth' ? ['предишен месец', 'следващ месец'] : t === 'timeGridDay' ? ['предишен ден', 'следващ ден'] : t === 'timeGrid3' ? ['предишни дни', 'следващи дни'] : ['предишна седмица', 'следваща седмица'];
 }
 function hopEls() {
   if (hop.els) return hop.els;
@@ -3175,49 +3175,34 @@ function hopEls() {
   hop.els = { prev: mk('prev'), next: mk('next') };
   return hop.els;
 }
-function hopLabel() {
-  const u = hopUnit(), { prev, next } = hopEls();
-  const txt = (k) => (k === 1 ? `1 ${u.one}` : u.days === 3 ? `${k} ${u.many}` : `${k} ${u.many}`);
-  prev.querySelector('.lbl').textContent = hop.side < 0 && hop.n ? '−' + txt(hop.n) : 'назад';
-  next.querySelector('.lbl').textContent = hop.side > 0 && hop.n ? '+' + txt(hop.n) : 'напред';
-  prev.classList.toggle('on', hop.side < 0); next.classList.toggle('on', hop.side > 0);
+function hopFlip() {
+  if (!hop.side || !calendar) return;
+  calSkipAnim = true;
+  if (hop.side > 0) calendar.next(); else calendar.prev();
+  hop.timer = setTimeout(hopFlip, 1100);            // keep turning while it is held at the edge
 }
-// the count freezes the moment the finger / mouse is released (FullCalendar reports the drop a bit later)
-function hopFreeze() { clearInterval(hop.timer); hop.frozen = true; }
 function hopTrack(e) {
-  if (hop.frozen) return;
-  const p = e.touches?.[0] || e; hop.x = p.clientX; hop.y = p.clientY;
-  const r = $('cal').getBoundingClientRect(), w = 64;
-  const side = hop.y < r.top || hop.y > r.bottom ? 0 : hop.x <= r.left + w ? -1 : hop.x >= r.right - w ? 1 : 0;
+  const p = e.touches?.[0] || e;
+  const r = $('cal').getBoundingClientRect(), w = 48;
+  const side = p.clientY < r.top || p.clientY > r.bottom ? 0 : p.clientX <= r.left + w ? -1 : p.clientX >= r.right - w ? 1 : 0;
   if (side === hop.side) return;
-  hop.side = side; hop.n = 0; clearInterval(hop.timer);
-  if (side) { hop.n = 1; hop.timer = setInterval(() => { hop.n++; hopLabel(); }, 900); }
-  hopLabel();
+  hop.side = side; clearTimeout(hop.timer);
+  if (side) hop.timer = setTimeout(hopFlip, 600);
+  const { prev, next } = hopEls();
+  prev.classList.toggle('on', side < 0); next.classList.toggle('on', side > 0);
 }
 function hopStart() {
   if (!canManageCal()) return;
-  const r = $('cal').getBoundingClientRect(), { prev, next } = hopEls();
-  for (const [el, left] of [[prev, r.left], [next, r.right - 64]]) Object.assign(el.style, { left: left + 'px', top: r.top + 'px', height: r.height + 'px', display: 'flex' });
-  hop.side = 0; hop.n = 0; hop.frozen = false; hopLabel();
-  for (const t of ['mouseup', 'touchend', 'pointerup']) document.addEventListener(t, hopFreeze, true);
+  const r = $('cal').getBoundingClientRect(), { prev, next } = hopEls(), [wp, wn] = hopWord();
+  prev.querySelector('.lbl').textContent = wp; next.querySelector('.lbl').textContent = wn;
+  for (const [el, left] of [[prev, r.left], [next, r.right - 48]]) { Object.assign(el.style, { left: left + 'px', top: r.top + 'px', height: r.height + 'px', display: 'flex' }); el.classList.remove('on'); }
+  hop.side = 0;
   document.addEventListener('mousemove', hopTrack, true); document.addEventListener('touchmove', hopTrack, { capture: true, passive: true }); document.addEventListener('pointermove', hopTrack, true);
 }
-function hopStop(info) {
+function hopStop() {
   document.removeEventListener('mousemove', hopTrack, true); document.removeEventListener('touchmove', hopTrack, true); document.removeEventListener('pointermove', hopTrack, true);
-  for (const t of ['mouseup', 'touchend', 'pointerup']) document.removeEventListener(t, hopFreeze, true);
-  clearInterval(hop.timer); hop.frozen = false;
+  clearTimeout(hop.timer); hop.side = 0;
   if (hop.els) { hop.els.prev.style.display = 'none'; hop.els.next.style.display = 'none'; }
-  const n = hop.side * hop.n; hop.side = 0; hop.n = 0;
-  if (!n) return;
-  hop.ignoreDrop = true; setTimeout(() => { hop.ignoreDrop = false; }, 600);   // FullCalendar may also report a drop on the edge slot
-  const ev = info.event, u = hopUnit();
-  const shift = (d) => { if (!d) return d; const x = new Date(d); if (u.months) x.setMonth(x.getMonth() + n * u.months); else x.setDate(x.getDate() + n * u.days); return x; };
-  const start = shift(ev.start), end = shift(ev.end);
-  moveEvent({
-    event: { start, end, allDay: ev.allDay, extendedProps: ev.extendedProps },
-    oldEvent: { start: ev.start, end: ev.end },
-    revert: () => calendar.refetchEvents(),
-  }).then(() => { calendar.gotoDate(start); calendar.refetchEvents(); });
 }
 
 async function moveEvent(info) {
