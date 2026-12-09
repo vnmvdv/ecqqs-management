@@ -3385,10 +3385,10 @@ function clockHTML(occ, log) {
   let actions = '';
   if (!clockOpen(occ.s, occ.e)) actions = `<p class="note">Бутоните се отключват 2 часа преди началото.</p>`;
   else if (done) actions = `<p class="clock-done">${ic('check')} Готово · работа ${minText(workedMin(log))}</p>`;
-  else if (paused) actions = `<button class="btn" type="button" data-clk="resume">Продължи</button>`;
+  else if (paused) actions = `<button class="btn" type="button" data-clk="resume"><span class="label">Продължи</span></button>`;
   else {
-    actions = `<button class="btn" type="button" data-clk="${next[0]}">${next[1]}</button>`;
-    if (log?.started_at && !log?.finished_at) actions += `<button class="btn secondary" type="button" data-clk="pause">Пауза</button>`;
+    actions = `<button class="btn" type="button" data-clk="${next[0]}"><span class="label">${next[1]}</span></button>`;
+    if (log?.started_at && !log?.finished_at) actions += `<button class="btn secondary" type="button" data-clk="pause"><span class="label">Пауза</span></button>`;
   }
   const status = paused ? '<span class="badge warn">пауза</span>' : log?.started_at && !log?.finished_at ? `<span class="badge ok">тече · ${minText(workedMin(log))}</span>` : '';
   return `<div class="clock" data-ev="${occ.r.id}" data-occ="${occ.s.toISOString()}">
