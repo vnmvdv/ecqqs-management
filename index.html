@@ -714,8 +714,10 @@
   .clock-act .btn { flex: 1 1 140px; min-height: 52px; font-size: 16px; }
   .clock-done { color: var(--ok); font-weight: 700; margin: 0; }
   .clock-team { margin-top: 10px; display: grid; gap: 6px; font-size: 13px; }
-  .clock-team div { display: flex; flex-direction: column; border-left: 3px solid var(--rule); padding-left: 8px; }
+  .clock-team .ct-row { display: flex; align-items: center; gap: 8px; border-left: 3px solid var(--rule); padding-left: 8px; }
+  .clock-team .ct-txt { display: flex; flex-direction: column; flex: 1; min-width: 0; }
   .clock-team span { color: var(--muted); }
+  .clock-team .btn.sm { width: auto; padding: 7px 10px; font-size: 12.5px; min-height: 0; }
   .badge.ok { border-color: var(--ok); color: var(--ok); } .badge.warn { border-color: var(--warn); color: var(--warn); }
   .kasa-old { margin-top: 14px; }
   .kasa-old summary { cursor: pointer; font-size: 13px; color: var(--muted); padding: 6px 0; }
@@ -1539,7 +1541,7 @@
         </div>
       </button>
       <button class="btn secondary" id="logout-btn">Изход</button>
-      <div class="version">v0.60 — бутони пристигане / начало / край</div>
+      <div class="version">v0.61 — ръчно отбелязване на изпълнено</div>
     </div>
   </aside>
 
@@ -3390,6 +3392,8 @@ function clockHTML(occ, log) {
     actions = `<button class="btn" type="button" data-clk="${next[0]}"><span class="label">${next[1]}</span></button>`;
     if (log?.started_at && !log?.finished_at) actions += `<button class="btn secondary" type="button" data-clk="pause"><span class="label">Пауза</span></button>`;
   }
+  if (!done && canMarkDone() && occ.s <= new Date()) actions += `<button class="btn secondary" type="button" data-mark="${currentUserId}"><span class="label">${ic('check')} Изпълнено</span></button>`;
+  if (done && log?.marked_by) actions = actions.replace('</p>', ` · отбелязано ръчно</p>`);
   const status = paused ? '<span class="badge warn">пауза</span>' : log?.started_at && !log?.finished_at ? `<span class="badge ok">тече · ${minText(workedMin(log))}</span>` : '';
   return `<div class="clock" data-ev="${occ.r.id}" data-occ="${occ.s.toISOString()}">
     <div class="clock-head"><b>${fmtTime(occ.s)}–${fmtTime(occ.e)}</b> · ${esc(occ.r.title.replace(/^Почистване — /, ''))} ${status}</div>
@@ -3414,7 +3418,39 @@ async function clockAct(evId, occIso, act, log) {
   toast(`${word} — ${hhmm(now)}`);
   return data;
 }
+// owner / manager: mark a cleaning as done for someone who didn't press the buttons — missing times become the planned ones
+const canMarkDone = () => ['owner', 'manager'].includes(me?.role);
+async function markDone(occ, userId, log) {
+  const s = occ.s.toISOString(), e = occ.e.toISOString();
+  const row = { event_id: occ.r.id, occ_start: s, user_id: userId, marked_by: currentUserId, updated_at: new Date().toISOString(),
+    arrived_at: log?.arrived_at || s, started_at: log?.started_at || s, finished_at: log?.finished_at || e, left_at: log?.left_at || e,
+    pauses: (log?.pauses || []).map((p) => (p.to ? p : { ...p, to: log?.finished_at || e })) };
+  const { error } = await supabase.from('cleaning_logs').upsert(row, { onConflict: 'event_id,occ_start,user_id' });
+  if (error) { toast(authMessage(error)); return false; }
+  return true;
+}
+async function clearLog(log) {
+  const { error } = await supabase.from('cleaning_logs').delete().eq('id', log.id);
+  if (error) { toast(authMessage(error)); return false; }
+  return true;
+}
 function wireClock(box, occs, logs, rerender) {
+  box.querySelectorAll('[data-mark]').forEach((b) => b.addEventListener('click', async () => {
+    const c = b.closest('.clock');
+    const occ = (c && occs.find((o) => o.r.id === c.dataset.ev && o.s.toISOString() === c.dataset.occ)) || occs[0];
+    const who = b.dataset.mark === 'all' ? JSON.parse(b.dataset.ids) : [b.dataset.mark];
+    const logOf = (u) => logs.find((l) => l.user_id === u && l.event_id === occ.r.id && new Date(l.occ_start).getTime() === occ.s.getTime());
+    busy(b, true, '…');
+    let ok = true;
+    for (const u of who) ok = (await markDone(occ, u, logOf(u))) && ok;
+    busy(b, false);
+    if (ok) { toast(who.length > 1 ? 'Отбелязано като изпълнено за всички.' : 'Отбелязано като изпълнено.'); rerender(); }
+  }));
+  box.querySelectorAll('[data-clear]').forEach((b) => b.addEventListener('click', async () => {
+    const log = logs.find((l) => l.id === b.dataset.clear); if (!log) return;
+    if (!(await confirmDialog({ title: 'Изчистване на отбелязването?', text: 'Часовете за това почистване ще бъдат изтрити.', ok: 'Изчисти' }))) return;
+    if (await clearLog(log)) { toast('Отбелязването е изчистено.'); rerender(); }
+  }));
   box.querySelectorAll('.clock [data-clk]').forEach((b) => b.addEventListener('click', async () => {
     const c = b.closest('.clock'), occ = occs.find((o) => o.r.id === c.dataset.ev && o.s.toISOString() === c.dataset.occ);
     const log = logs.find((l) => l.event_id === c.dataset.ev && new Date(l.occ_start).getTime() === occ.s.getTime());
@@ -3452,8 +3488,13 @@ async function renderEvClock(r, start, end, ids) {
   if (mine) html += clockHTML(occ, logs.find((l) => l.user_id === currentUserId));
   if (boss) {
     const others = ids.filter((u) => u !== currentUserId || !mine);
+    const can = canMarkDone(), past = start <= new Date();
+    const notDone = others.filter((u) => !logs.find((x) => x.user_id === u)?.left_at);
     if (others.length) html += `<div class="clock-team">${others.map((u) => { const l = logs.find((x) => x.user_id === u);
-      return `<div><b>${esc(personName(u))}</b><span>${l ? CLOCK_STEPS.map(([k]) => `${CLOCK_SHORT[k]} ${hhmm(l[k])}`).join(' · ') + (l.started_at ? ` · работа ${minText(workedMin(l))}` : '') : 'още няма отбелязване'}</span></div>`; }).join('')}</div>`;
+      return `<div class="ct-row"><div class="ct-txt"><b>${esc(personName(u))}</b><span>${l ? CLOCK_STEPS.map(([k]) => `${CLOCK_SHORT[k]} ${hhmm(l[k])}`).join(' · ') + (l.started_at ? ` · работа ${minText(workedMin(l))}` : '') + (l.marked_by ? ` · отбелязано ръчно от ${esc(personName(l.marked_by))}` : '') : 'още няма отбелязване'}</span></div>
+        ${can && past && !l?.left_at ? `<button class="btn sm" type="button" data-mark="${u}"><span class="label">${ic('check')} Изпълнено</span></button>` : ''}
+        ${can && l ? `<button class="sq-btn sm" type="button" data-clear="${l.id}" title="Изчисти отбелязването" aria-label="Изчисти отбелязването">${ic('trash')}</button>` : ''}</div>`; }).join('')}
+      ${can && past && notDone.length > 1 ? `<button class="btn secondary" type="button" data-mark="all" data-ids='${JSON.stringify(notDone)}'><span class="label">${ic('check')} Изпълнено за всички</span></button>` : ''}</div>`;
   }
   box.innerHTML = html;
   wireClock(box, [occ], logs, () => renderEvClock(r, start, end, ids));
