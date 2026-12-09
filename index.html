@@ -730,6 +730,9 @@
   .inv-pick-row:disabled { cursor: default; opacity: .55; }
   .cl-form [hidden] { display: none !important; }
   .cl-form .bill { display: grid; gap: 12px; margin-top: 12px; } .cl-form .bill[hidden] { display: none; }
+  .cl-bill { margin-top: 16px; display: grid; gap: 10px; }
+  .cl-bill-h { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .cl-bill p { margin: 0; }
   .inv-cl { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px 20px; margin: 10px 0 16px; }
   .inv-switch { display: flex; align-items: center; gap: 12px; cursor: pointer; }
   .inv-switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
@@ -1576,7 +1579,7 @@
         </div>
       </button>
       <button class="btn secondary" id="logout-btn">Изход</button>
-      <div class="version">v0.68 — фактуриране в досието на клиента</div>
+      <div class="version">v0.69 — фактуриране в обобщението на клиента</div>
     </div>
   </aside>
 
@@ -4265,6 +4268,13 @@ function renderClientFile(root, c, manage, tab = 'sum') {
         ${c.notes ? `<dt>Бележки</dt><dd>${esc(c.notes)}</dd>` : ''}
         <dt>Клиент от</dt><dd>${new Date(c.created_at).toLocaleDateString('bg-BG')}</dd>
       </dl>
+      <div class="card fcard cl-bill">
+        <div class="cl-bill-h"><b>${ic('doc')} Фактуриране</b>${manage ? `<button type="button" class="link-btn" data-act="bill-edit">${c.wants_invoice ? 'Промени данните' : 'Настрой'}</button>` : ''}</div>
+        ${c.wants_invoice ? `<p>Иска фактура · <b>${invoiceTo(c) === 'company' ? 'юридическо лице' : 'физическо лице'}</b><br>${esc(buyerOf(c).name || '—')}${invoiceTo(c) === 'company' && c.eik ? ' · ЕИК ' + esc(c.eik) : ''}${c.billing_address ? '<br>' + esc(c.billing_address) : '<br><span class="neg">липсва адрес за фактура</span>'}</p>
+        <label class="inv-switch"><input type="checkbox" data-act="auto-inv" ${c.auto_invoice ? 'checked' : ''} ${manage ? '' : 'disabled'}><span class="sw"></span>
+          <span><b>Автоматична месечна фактура</b><small>${c.auto_invoice ? 'Включена — на 1-во число се подготвя чернова за предходния месец.' : 'Изключена — фактурите се правят ръчно.'}</small></span></label>`
+        : `<p class="muted">Клиентът не иска фактура.${manage ? ' Натиснете „Настрой“, за да въведете данните за фактура.' : ''}</p>`}
+      </div>
     </div>
     <div class="sf-pane" data-pane="props" ${tab === 'props' ? '' : 'hidden'}>
       ${manage ? `<div class="actions" style="margin:0 0 12px"><button class="btn" type="button" data-act="add-prop"><span class="label">${ic('plus')} Нов обект</span></button></div>` : ''}
@@ -4296,6 +4306,21 @@ function renderClientFile(root, c, manage, tab = 'sum') {
   root.querySelector('[data-act="add-prop"]')?.addEventListener('click', () => openProperty(c, null));
   root.querySelectorAll('[data-prop]').forEach((b) => b.addEventListener('click', () => openProperty(c, b.dataset.prop)));
   bindClientForm(root, c);
+  root.querySelector('[data-act="bill-edit"]')?.addEventListener('click', () => {
+    root.querySelector('.sf-tab[data-tab="data"]').click();
+    const f = root.querySelector('.cl-form');
+    if (f.wants_invoice && !f.wants_invoice.checked) { f.wants_invoice.checked = true; f.wants_invoice.dispatchEvent(new Event('change')); }
+    f.querySelector('.sf-group-bill, .bill')?.closest('.cl-form').querySelector('input[name="wants_invoice"]').closest('label').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  root.querySelector('[data-act="auto-inv"]')?.addEventListener('change', async (e) => {
+    const on = e.target.checked;
+    const { error } = await supabase.from('clients').update({ auto_invoice: on }).eq('id', c.id);
+    if (error) { e.target.checked = !on; return toast(authMessage(error)); }
+    c.auto_invoice = on; const k = clients.find((x) => x.id === c.id); if (k) k.auto_invoice = on;
+    const fa = root.querySelector('.cl-form input[name="auto_invoice"]'); if (fa) fa.checked = on;
+    e.target.closest('label').querySelector('small').textContent = on ? 'Включена — на 1-во число се подготвя чернова за предходния месец.' : 'Изключена — фактурите се правят ръчно.';
+    toast(on ? 'Автоматичната месечна фактура е включена.' : 'Автоматичната месечна фактура е изключена.');
+  });
   root.querySelector('[data-act="del-client"]')?.addEventListener('click', () => deleteClient(root, c));
   if (tab === 'access') loadClientUsers(root, c);
   if (tab === 'pays') loadClientPays(root, c);
