@@ -3491,7 +3491,7 @@ async function renderEvClock(r, start, end, ids) {
     const can = canMarkDone(), past = start <= new Date();
     const notDone = others.filter((u) => !logs.find((x) => x.user_id === u)?.left_at);
     if (others.length) html += `<div class="clock-team">${others.map((u) => { const l = logs.find((x) => x.user_id === u);
-      return `<div class="ct-row"><div class="ct-txt"><b>${esc(personName(u))}</b><span>${l ? CLOCK_STEPS.map(([k]) => `${CLOCK_SHORT[k]} ${hhmm(l[k])}`).join(' · ') + (l.started_at ? ` · работа ${minText(workedMin(l))}` : '') + (l.marked_by ? ` · отбелязано ръчно от ${esc(personName(l.marked_by))}` : '') : 'още няма отбелязване'}</span></div>
+      return `<div class="ct-row"><div class="ct-txt"><b>${esc(personName(u))}</b><span>${l ? CLOCK_STEPS.map(([k]) => `${CLOCK_SHORT[k]} ${hhmm(l[k])}`).join(' · ') + (l.started_at ? ` · работа ${minText(workedMin(l))}` : '') + (l.marked_by ? ` · отбелязано ръчно от ${esc(l.marked_by === currentUserId ? 'вас' : personName(l.marked_by))}` : '') : 'още няма отбелязване'}</span></div>
         ${can && past && !l?.left_at ? `<button class="btn sm" type="button" data-mark="${u}"><span class="label">${ic('check')} Изпълнено</span></button>` : ''}
         ${can && l ? `<button class="sq-btn sm" type="button" data-clear="${l.id}" title="Изчисти отбелязването" aria-label="Изчисти отбелязването">${ic('trash')}</button>` : ''}</div>`; }).join('')}
       ${can && past && notDone.length > 1 ? `<button class="btn secondary" type="button" data-mark="all" data-ids='${JSON.stringify(notDone)}'><span class="label">${ic('check')} Изпълнено за всички</span></button>` : ''}</div>`;
