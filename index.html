@@ -6334,7 +6334,6 @@ async function downloadInvoice(id) {
         layout: { hLineWidth: (i, n) => (i === 0 || i === 1 || i === n.table.body.length ? 0.8 : 0.3), vLineWidth: () => 0, hLineColor: (i) => (i <= 1 ? RP.ink : RP.rule), paddingTop: () => 5, paddingBottom: () => 5 } },
       { columns: [{ width: '*', text: '' }, { width: 220, table: { widths: ['*', 80], body: [
         ['Данъчна основа', { text: money(inv.status === 'draft' ? items.reduce((t, x) => t + Number(x.amount), 0) : inv.total) + ' €', alignment: 'right' }],
-        ['ДДС 0%', { text: '0,00 €', alignment: 'right' }],
         [{ text: 'СУМА ЗА ПЛАЩАНЕ', bold: true }, { text: money(inv.status === 'draft' ? items.reduce((t, x) => t + Number(x.amount), 0) : inv.total) + ' €', bold: true, fontSize: 12, alignment: 'right' }]] },
         layout: { hLineWidth: (i, n) => (i === n.table.body.length - 1 ? 1 : 0), vLineWidth: () => 0, paddingTop: () => 4, paddingBottom: () => 4 } }], margin: [0, 10, 0, 0] },
       { text: 'Основание за неначисляване на ДДС: чл. 113, ал. 9 от ЗДДС — доставчикът не е регистриран по ЗДДС.', fontSize: 8.5, margin: [0, 14, 0, 0] },
