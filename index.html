@@ -1570,7 +1570,7 @@
         </div>
       </button>
       <button class="btn secondary" id="logout-btn">Изход</button>
-      <div class="version">v0.65 — изтриване на фактури</div>
+      <div class="version">v0.66 — изтриване на фактури (поправка)</div>
     </div>
   </aside>
 
@@ -2215,6 +2215,8 @@ function authMessage(error) {
   if (code === 'same_password' || msg.includes('different from the old')) return 'Новата парола трябва да е различна от старата.';
   if (code === 'weak_password' || msg.includes('password should')) return 'Паролата е твърде слаба. Изберете по-дълга и по-сложна парола.';
   if (msg.includes('session') && msg.includes('missing')) return 'Линкът за нова парола е изтекъл. Поискайте нов.';
+  // our own database checks raise readable Bulgarian messages — show them as they are
+  if (code === 'P0001' && /[а-яА-Я]/.test(error?.message || '')) return error.message;
   return 'Нещо се обърка. Опитайте отново.';
 }
 
@@ -6029,7 +6031,7 @@ $('f-today').addEventListener('click', () => { finYM = ymOf(new Date()); renderF
 // automatic: on the 1st, drafts for last month's subscription cleanings (properties with „издава се фактура“);
 // manual: pick a client, tick any of their cleanings that aren't on an invoice yet. Issuing gives the next
 // 10-digit number and locks the invoice; a mistake is fixed by cancelling it (the cleanings become free again).
-let INVCFG = null;
+let INVCFG = null, INV_LAST = null;
 const invNo = (n) => (n ? String(n).padStart(10, '0') : 'чернова');
 const INV_ST = { draft: 'Чернова', issued: 'Издадена', cancelled: 'Анулирана' };
 const canInvoice = () => ['owner', 'accountant'].includes(me?.role);
@@ -6139,6 +6141,7 @@ async function renderInvoices() {
   });
   $('inv-new')?.addEventListener('click', () => openInvoice(null, cls));
   $('inv-set')?.addEventListener('click', () => openInvSettings(cfg));
+  INV_LAST = lastNo;
   box.querySelectorAll('[data-inv]').forEach((b) => b.addEventListener('click', () => openInvoice(b.dataset.inv, cls)));
   box.querySelectorAll('[data-pdf]').forEach((b) => b.addEventListener('click', () => downloadInvoice(b.dataset.pdf)));
   box.querySelectorAll('[data-inv-del]').forEach((b) => b.addEventListener('click', () => deleteInvoice((invs || []).find((i) => i.id === b.dataset.invDel))));
@@ -6296,6 +6299,7 @@ async function editDraft(inv, items, client) {
 }
 
 function viewIssued(inv, items) {
+  inv.isLast = inv.status !== 'draft' && Number(inv.number) === Number(INV_LAST);
   const b = inv.buyer || {};
   $('inv-body').innerHTML = `
     <h2 id="inv-title">Фактура № ${invNo(inv.number)}${inv.status === 'cancelled' ? ' <span class="badge rq-rejected">анулирана</span>' : ''}</h2>
@@ -6304,7 +6308,7 @@ function viewIssued(inv, items) {
     ${inv.status === 'cancelled' ? `<p class="note">Анулирана на ${new Date(inv.cancelled_at).toLocaleDateString('bg-BG')}: ${esc(inv.cancel_reason || '')}</p>` : ''}
     <div id="inv-alert" role="alert"></div>
     <div class="actions inv-acts">
-      ${canInvoice() && Number(inv.number) === Number(INVCFG?.next_number) - 1 ? `<button class="btn ghost-danger" type="button" id="inv-delete"><span class="label">${ic('trash')} Изтрий</span></button>` : ''}
+      ${canInvoice() && inv.isLast ? `<button class="btn ghost-danger" type="button" id="inv-delete"><span class="label">${ic('trash')} Изтрий</span></button>` : ''}
       ${inv.status === 'issued' && canInvoice() ? `<button class="btn ghost-danger" type="button" id="inv-cancel"><span class="label">Анулирай</span></button>` : ''}
       <button class="btn" type="button" id="inv-pdf"><span class="label">Свали PDF</span></button>
     </div>`;
