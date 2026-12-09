@@ -1570,7 +1570,7 @@
         </div>
       </button>
       <button class="btn secondary" id="logout-btn">Изход</button>
-      <div class="version">v0.64 — фактури като в InvoicePro</div>
+      <div class="version">v0.65 — изтриване на фактури</div>
     </div>
   </aside>
 
@@ -6114,6 +6114,7 @@ async function renderInvoices() {
   const done = (invs || []).filter((i) => i.status !== 'draft').sort((a, b) => (b.number || 0) - (a.number || 0));
   const draftTotal = (i) => (i.invoice_items || []).filter((x) => x.active).reduce((t, x) => t + Number(x.amount), 0);
   const owner = isOwner(), can = canInvoice();
+  const lastNo = done.length ? Math.max(...done.map((i) => Number(i.number) || 0)) : null;
   box.innerHTML = `
     <div class="card fcard inv-auto">
       <label class="inv-switch"><input type="checkbox" id="inv-auto" ${cfg.auto ? 'checked' : ''} ${owner ? '' : 'disabled'}><span class="sw"></span>
@@ -6126,10 +6127,10 @@ async function renderInvoices() {
       </div>
     </div>
     ${drafts.length ? `<h3 class="pays-h">Чернови · ${drafts.length}</h3><div class="pay-list">${drafts.map((i) => `<div class="pay-row inv-row"><div><b>${esc(cname[i.client_id] || 'Клиент')}</b><small>${i.auto ? 'автоматична · ' + esc(ymLabel(i.period)) : 'ръчна'} · ${(i.invoice_items || []).filter((x) => x.active).length} реда · ${eur(draftTotal(i))}</small></div>
-      <button class="btn sm" type="button" data-inv="${i.id}"><span class="label">Прегледай</span></button></div>`).join('')}</div>` : ''}
+      <div class="owe-act">${can ? `<button class="sq-btn sm" type="button" data-inv-del="${i.id}" title="Изтрий" aria-label="Изтрий черновата">${ic('trash')}</button>` : ''}<button class="btn sm" type="button" data-inv="${i.id}"><span class="label">Прегледай</span></button></div></div>`).join('')}</div>` : ''}
     <h3 class="pays-h">Издадени</h3>
     ${done.length ? `<div class="pay-list">${done.map((i) => `<div class="pay-row inv-row${i.status === 'cancelled' ? ' old' : ''}"><div><b>№ ${invNo(i.number)}</b> · ${esc(i.buyer?.name || cname[i.client_id] || '')}<small>${fmtD(i.issued_on)} · ${eur(i.total)}${i.status === 'cancelled' ? ' · <b class="neg">АНУЛИРАНА</b>' : ''}</small></div>
-      <div class="owe-act"><button class="sq-btn sm" type="button" data-pdf="${i.id}" title="PDF" aria-label="Свали PDF">PDF</button><button class="btn sm secondary" type="button" data-inv="${i.id}"><span class="label">Отвори</span></button></div></div>`).join('')}</div>` : '<div class="empty sm">Още няма издадени фактури.</div>'}`;
+      <div class="owe-act">${can && i.number === lastNo ? `<button class="sq-btn sm" type="button" data-inv-del="${i.id}" title="Изтрий" aria-label="Изтрий фактурата">${ic('trash')}</button>` : ''}<button class="sq-btn sm" type="button" data-pdf="${i.id}" title="PDF" aria-label="Свали PDF">PDF</button><button class="btn sm secondary" type="button" data-inv="${i.id}"><span class="label">Отвори</span></button></div></div>`).join('')}</div>` : '<div class="empty sm">Още няма издадени фактури.</div>'}`;
   $('inv-auto')?.addEventListener('change', async (e) => {
     const on = e.target.checked;
     const { error: e2 } = await supabase.from('app_settings').update({ value: { ...cfg, auto: on }, updated_at: new Date().toISOString() }).eq('key', 'invoicing');
@@ -6140,6 +6141,22 @@ async function renderInvoices() {
   $('inv-set')?.addEventListener('click', () => openInvSettings(cfg));
   box.querySelectorAll('[data-inv]').forEach((b) => b.addEventListener('click', () => openInvoice(b.dataset.inv, cls)));
   box.querySelectorAll('[data-pdf]').forEach((b) => b.addEventListener('click', () => downloadInvoice(b.dataset.pdf)));
+  box.querySelectorAll('[data-inv-del]').forEach((b) => b.addEventListener('click', () => deleteInvoice((invs || []).find((i) => i.id === b.dataset.invDel))));
+}
+
+// drafts: always deletable. Issued/cancelled: only the last number, so the numbering keeps no gaps (the counter steps back).
+async function deleteInvoice(inv, onDone) {
+  if (!inv) return;
+  const draft = inv.status === 'draft';
+  const yes = await confirmDialog(draft
+    ? { title: 'Изтриване на черновата?', text: 'Почистванията в нея остават свободни за друга фактура.', ok: 'Изтрий' }
+    : { title: `Изтриване на фактура № ${invNo(inv.number)}?`, text: `Фактурата ще изчезне завинаги, номер ${invNo(inv.number)} ще се използва отново за следващата фактура, а почистванията ѝ стават свободни. Ако вече сте я изпратили на клиента, по-добре я анулирайте.`, ok: 'Изтрий фактурата' });
+  if (!yes) return;
+  const { error } = await supabase.rpc('delete_invoice', { p_id: inv.id });
+  if (error) return toast(authMessage(error));
+  if ($('dlg-inv').open) $('dlg-inv').close();
+  toast(draft ? 'Черновата е изтрита.' : `Фактура № ${invNo(inv.number)} е изтрита.`);
+  renderInvoices(); onDone?.();
 }
 
 function openInvSettings(cfg) {
@@ -6262,12 +6279,7 @@ async function editDraft(inv, items, client) {
     }
   }
   $('inv-save').addEventListener('click', async (e) => { busy(e.currentTarget, true, 'Запазване…'); const d = await saveRows(); busy($('inv-save'), false); if (d) { $('dlg-inv').close(); toast('Черновата е запазена.'); renderInvoices(); } });
-  $('inv-del')?.addEventListener('click', async () => {
-    if (!(await confirmDialog({ title: 'Изтриване на черновата?', text: 'Почистванията в нея остават свободни за друга фактура.', ok: 'Изтрий' }))) return;
-    const { error } = await supabase.from('invoices').delete().eq('id', inv.id);
-    if (error) return setAlert('inv-alert', 'error', authMessage(error));
-    $('dlg-inv').close(); toast('Черновата е изтрита.'); renderInvoices();
-  });
+  $('inv-del')?.addEventListener('click', () => deleteInvoice(inv));
   $('inv-issue').addEventListener('click', async (e) => {
     if (!rows.some((r) => r.on)) return setAlert('inv-alert', 'error', 'Отметнете поне едно почистване.');
     if (missing) return setAlert('inv-alert', 'error', 'Попълнете ЕИК и адрес за фактуриране на клиента, преди да издадете фактурата.');
@@ -6292,10 +6304,12 @@ function viewIssued(inv, items) {
     ${inv.status === 'cancelled' ? `<p class="note">Анулирана на ${new Date(inv.cancelled_at).toLocaleDateString('bg-BG')}: ${esc(inv.cancel_reason || '')}</p>` : ''}
     <div id="inv-alert" role="alert"></div>
     <div class="actions inv-acts">
+      ${canInvoice() && Number(inv.number) === Number(INVCFG?.next_number) - 1 ? `<button class="btn ghost-danger" type="button" id="inv-delete"><span class="label">${ic('trash')} Изтрий</span></button>` : ''}
       ${inv.status === 'issued' && canInvoice() ? `<button class="btn ghost-danger" type="button" id="inv-cancel"><span class="label">Анулирай</span></button>` : ''}
       <button class="btn" type="button" id="inv-pdf"><span class="label">Свали PDF</span></button>
     </div>`;
   $('inv-pdf').addEventListener('click', () => downloadInvoice(inv.id));
+  $('inv-delete')?.addEventListener('click', () => deleteInvoice(inv));
   $('inv-cancel')?.addEventListener('click', async (e) => {
     const btn = e.currentTarget;
     let r = $('inv-c-r');
