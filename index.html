@@ -734,6 +734,7 @@
   .c-inv { min-width: 130px; cursor: pointer; } .c-inv .link-btn + .inv-switch { margin-top: 6px; } .c-inv .c-inv-who { font-size: 12px; margin-bottom: 6px; } .c-inv .link-btn { display: block; margin-top: 4px; font-size: 12px; }
   .inv-switch.sm { gap: 8px; } .inv-switch.sm .sw { width: 48px; height: 24px; } .inv-switch.sm .sw::after { width: 14px; height: 14px; top: 3px; left: 3px; }
   .inv-switch.sm input:checked + .sw::after { transform: translateX(24px); } .inv-switch.sm .sw::before { font-size: 9px; right: 6px; } .inv-switch.sm input:checked + .sw::before { left: 6px; }
+  .pr-inv { padding-top: 6px; } .pr-inv small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
   .cl-bill { margin-top: 16px; display: grid; gap: 10px; }
   .cl-bill-h { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
   .cl-bill p { margin: 0; }
@@ -1587,7 +1588,7 @@
         </div>
       </button>
       <button class="btn secondary" id="logout-btn">Изход</button>
-      <div class="version">v0.72 — по-ясни превключватели ДА/НЕ</div>
+      <div class="version">v0.73 — една настройка за фактура (в клиента)</div>
     </div>
   </aside>
 
@@ -4999,7 +5000,7 @@ async function openProperty(c, id) {
       </div>
       <div class="two">
         <div class="field"><label>Плащане</label><select class="input" name="payment_method">${Object.entries(PAY_METHOD).map(([k, l]) => `<option value="${k}" ${(p.payment_method || 'bank') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-        <div class="field"><label>&nbsp;</label><label class="check"><input type="checkbox" name="invoice" ${p.invoice === false ? '' : 'checked'}><span class="box"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3.2 3L13 4.5"/></svg></span>Издава се фактура</label></div>
+        <div class="field"><label>Фактура</label><div class="pr-inv">${c?.wants_invoice ? `<b>Да</b> · ${invoiceTo(c) === 'company' ? esc(c.legal_name || 'юр. лице') : 'физ. лице'}` : '<span class="dim">Не иска</span>'}<small>Настройва се в досието на клиента → Фактуриране</small></div></div>
       </div>
 
       <div class="sf-group">Хора на обекта</div>
@@ -5147,7 +5148,7 @@ async function openProperty(c, id) {
     const row = { client_id: c.id, name: val('name'), kind: val('kind'), status: val('status'), address: val('address'), neighbourhood: val('neighbourhood'),
       district: val('district'), city: val('city'), area_m2: num('area_m2'), access_info: val('access_info'), contact_name: val('contact_name'),
       contact_phone: val('contact_phone'), contact_email: val('contact_email'), contract_start: val('contract_start'), contract_end: val('contract_end'),
-      price: num('price'), price_model: val('price_model'), payment_method: val('payment_method'), invoice: f.invoice.checked,
+      price: num('price'), price_model: val('price_model'), payment_method: val('payment_method'),
       schedule, schedule_note: val('schedule_note'), protocol: val('protocol'), notes: val('notes'),
       service_type: val('service_type') || 'regular', access_method: val('access_method'),
       contract_signed: f.contract_signed.checked, contract_number: f.contract_signed.checked ? val('contract_number') : null,
