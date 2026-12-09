@@ -730,6 +730,9 @@
   .inv-pick-row:disabled { cursor: default; opacity: .55; }
   .cl-form [hidden] { display: none !important; }
   .cl-form .bill { display: grid; gap: 12px; margin-top: 12px; } .cl-form .bill[hidden] { display: none; }
+  .c-inv { min-width: 120px; } .c-inv .c-inv-who { font-size: 12px; margin-bottom: 6px; } .c-inv .link-btn { display: block; margin-top: 4px; font-size: 12px; }
+  .inv-switch.sm { gap: 8px; } .inv-switch.sm .sw { width: 34px; height: 20px; } .inv-switch.sm .sw::after { width: 12px; height: 12px; top: 2px; left: 2px; }
+  .inv-switch.sm input:checked + .sw::after { transform: translateX(14px); }
   .cl-bill { margin-top: 16px; display: grid; gap: 10px; }
   .cl-bill-h { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
   .cl-bill p { margin: 0; }
@@ -1579,7 +1582,7 @@
         </div>
       </button>
       <button class="btn secondary" id="logout-btn">Изход</button>
-      <div class="version">v0.69 — фактуриране в обобщението на клиента</div>
+      <div class="version">v0.70 — фактура в списъка с клиенти</div>
     </div>
   </aside>
 
@@ -4019,7 +4022,7 @@ const fmtD = (d) => d ? fromLocal(d).toLocaleDateString('bg-BG', { day: '2-digit
 
 // Columns grouped like the live CRM: everything of one kind sits together
 const CL_GROUPS = [
-  { id: 'client', title: '', cols: [['client', 'Клиент'], ['status', 'Статус']] },
+  { id: 'client', title: '', cols: [['client', 'Клиент'], ['status', 'Статус'], ['inv', 'Фактура']] },
   { id: 'money', title: 'Финанси', cols: [['balance', 'Неплатено / предплатено'], ['price', 'Цена / почистване'], ['share', 'Дял от приходите'], ['leave', 'Приход, ако си тръгне'], ['margin', 'Марж'], ['target', 'Цена за целевия марж'], ['pay', 'Предпочита да плаща']] },
   { id: 'work', title: 'Работа', cols: [['service', 'Услуга'], ['schedule', 'Честота и график'], ['tplan', 'Време (план)'], ['treal', 'Време (реално)'], ['people', 'Хигиенисти']] },
   { id: 'contract', title: 'Договор', cols: [['contract', 'Договор']] },
@@ -4072,6 +4075,10 @@ function renderClients() {
         <div class="pc-prop">${p ? `${(PR_KIND[p.kind] || PR_KIND.other)[0]} ${esc(p.name)}` : '<span class="dim">без обект</span>'}${n > 1 ? `<span class="pc-n">${n} обекта</span>` : ''}</div>
         ${p ? `<div class="pc-spec">${esc((PR_KIND[p.kind] || PR_KIND.other)[1])}${p.area_m2 ? ` · ${Number(p.area_m2)} м²` : ''}${specText(p) ? ' · ' + esc(specText(p)) : ''}</div>` : ''}`, 'c-main'],
       status: [stBadge(c, p), 'c-st'],
+      inv: [c.wants_invoice
+        ? `<div class="c-inv-who">${invoiceTo(c) === 'company' ? 'юр. лице' : 'физ. лице'}${c.billing_address ? '' : ' · <span class="neg">без адрес</span>'}</div>
+           <label class="inv-switch sm" title="Автоматична месечна фактура"><input type="checkbox" data-auto-inv="${c.id}" ${c.auto_invoice ? 'checked' : ''} ${manageC ? '' : 'disabled'}><span class="sw"></span><small>автоматична</small></label>`
+        : `<span class="dim">не иска</span>${manageC ? `<button type="button" class="link-btn" data-bill="${c.id}">настрой</button>` : ''}`, 'c-inv'],
       balance: [balanceHTML(c.id), 'num c-bal'],
       price: [e?.perVisit ? `<b>${eur(e.perVisit)}</b>${p.price_model !== 'visit' ? `<small>${eur(Number(p.price))} ${PRICE_MODEL[p.price_model]}</small>` : ''}` : dash, 'num'],
       share: [shareBarHTML(cEcon.revenue, total), 'c-bar'],
@@ -4114,6 +4121,9 @@ $('c-list').addEventListener('click', async (e) => {
     if (error) return toast(authMessage(error));
     c.vip = !c.vip; toast(c.vip ? `${c.name} е VIP.` : `${c.name} вече не е VIP.`); renderClients(); return;
   }
+  if (e.target.closest('label.inv-switch')) return;      // the auto-invoice switch, handled on change
+  const billBtn = e.target.closest('[data-bill]');
+  if (billBtn) { await openClient(billBtn.dataset.bill); document.querySelector('#cl-root [data-act="bill-edit"]')?.click(); return; }
   const cBtn = e.target.closest('[data-open-client]');
   if (cBtn) { openClient(cBtn.dataset.openClient); return; }
   const tr = e.target.closest('tr[data-cid]'); if (!tr) return;
@@ -4121,6 +4131,15 @@ $('c-list').addEventListener('click', async (e) => {
   if (tr.dataset.pid) openProperty(c, tr.dataset.pid); else openClient(c.id);
 });
 
+$('c-list').addEventListener('change', async (e) => {
+  const sw = e.target.closest('[data-auto-inv]'); if (!sw) return;
+  const c = clients.find((x) => x.id === sw.dataset.autoInv); if (!c) return;
+  const on = sw.checked;
+  const { error } = await supabase.from('clients').update({ auto_invoice: on }).eq('id', c.id);
+  if (error) { sw.checked = !on; return toast(authMessage(error)); }
+  c.auto_invoice = on; renderClients();
+  toast(on ? `Автоматична месечна фактура за ${c.name}: включена.` : `Автоматична месечна фактура за ${c.name}: изключена.`);
+});
 $('c-search').addEventListener('input', renderClients);
 document.querySelectorAll('#c-filters .chip').forEach((ch) => ch.addEventListener('click', () => {
   cFilter = ch.dataset.f;
