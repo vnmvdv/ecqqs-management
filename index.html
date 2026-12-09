@@ -1570,7 +1570,7 @@
         </div>
       </button>
       <button class="btn secondary" id="logout-btn">Изход</button>
-      <div class="version">v0.63 — фактури (автоматични и ръчни)</div>
+      <div class="version">v0.64 — фактури като в InvoicePro</div>
     </div>
   </aside>
 
@@ -6306,6 +6306,46 @@ function viewIssued(inv, items) {
   });
 }
 
+// amount in words, as Bulgarian invoices show it: 103.00 → „Сто и три евро“
+function bgWords(amount) {
+  const n = Math.round(Number(amount || 0) * 100), eu = Math.floor(n / 100), ct = n % 100;
+  const O_N = ['', 'едно', 'две', 'три', 'четири', 'пет', 'шест', 'седем', 'осем', 'девет'];
+  const O_M = ['', 'един', 'два', 'три', 'четири', 'пет', 'шест', 'седем', 'осем', 'девет'];
+  const TEEN = ['десет', 'единадесет', 'дванадесет', 'тринадесет', 'четиринадесет', 'петнадесет', 'шестнадесет', 'седемнадесет', 'осемнадесет', 'деветнадесет'];
+  const TENS = ['', '', 'двадесет', 'тридесет', 'четиридесет', 'петдесет', 'шестдесет', 'седемдесет', 'осемдесет', 'деветдесет'];
+  const HUND = ['', 'сто', 'двеста', 'триста', 'четиристотин', 'петстотин', 'шестстотин', 'седемстотин', 'осемстотин', 'деветстотин'];
+  const parts = (x, ones) => { const h = Math.floor(x / 100), t = Math.floor((x % 100) / 10), o = x % 10, r = [];
+    if (h) r.push(HUND[h]);
+    if (t === 1) r.push(TEEN[o]); else { if (t) r.push(TENS[t]); if (o) r.push(ones[o]); }
+    return r; };
+  const join = (r) => (r.length > 1 ? r.slice(0, -1).join(' ') + ' и ' + r[r.length - 1] : r.join(''));
+  const words = (x, ones) => {
+    if (!x) return 'нула';
+    const th = Math.floor(x / 1000), rest = x % 1000, out = [];
+    if (th) out.push(th === 1 ? 'хиляда' : join(parts(th, O_N.map((w, i) => (i === 2 ? 'две' : i === 1 ? 'една' : w)))) + ' хиляди');
+    const rp = parts(rest, ones);
+    if (!rp.length) return out.join(' ');
+    if (th && rp.length === 1) return out.join(' ') + ' и ' + rp[0];
+    return [...out, join(rp)].join(' ');
+  };
+  let t = words(eu, O_N) + ' евро';
+  if (ct) t += ' и ' + words(ct, O_M) + (ct === 1 ? ' цент' : ' цента');
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+// one invoice line per property and price: „Абонаментно поддържане — Motivity · 4 посещения (07.11, 14.11, 21.11, 28.11)“
+function groupInvoiceLines(items) {
+  const g = [], idx = {};
+  for (const x of items) {
+    const base = x.description.replace(/,\s*\d{2}\.\d{2}\.\d{4}( г\.)?$/, '');
+    const k = x.property_id && x.occ_start ? `${x.property_id}|${Number(x.price)}|${base}` : 'x' + x.id;
+    if (!(k in idx)) { idx[k] = g.length; g.push({ base, price: Number(x.price), qty: 0, dates: [], amount: 0, single: !x.occ_start }); }
+    const r = g[idx[k]]; r.qty += Number(x.qty); r.amount += Number(x.amount);
+    if (x.occ_start) r.dates.push(new Date(x.occ_start));
+  }
+  return g.map((r) => ({ ...r, text: r.single ? r.base : r.qty === 1 ? `${r.base}, ${r.dates[0].toLocaleDateString('bg-BG', { day: '2-digit', month: '2-digit', year: 'numeric' })}`
+    : `${r.base} · ${r.qty} посещения (${r.dates.sort((a, b) => a - b).map((d) => d.toLocaleDateString('bg-BG', { day: '2-digit', month: '2-digit' })).join(', ')})` }));
+}
+
 async function downloadInvoice(id) {
   const [{ data: inv }, , cfg] = await Promise.all([supabase.from('invoices').select('*, invoice_items(*)').eq('id', id).single(), loadPdf(), loadInvCfg()]);
   if (!inv) return toast('Фактурата не е намерена.');
@@ -6330,20 +6370,23 @@ async function downloadInvoice(id) {
       { columns: [party('ПОЛУЧАТЕЛ', B), party('ДОСТАВЧИК', S)], columnGap: 24, margin: [0, 16, 0, 14] },
       { table: { headerRows: 1, widths: [18, '*', 34, 30, 60, 66],
         body: [[{ text: '№', style: 'th' }, { text: 'НАИМЕНОВАНИЕ НА УСЛУГАТА', style: 'th' }, { text: 'МЯРКА', style: 'th' }, { text: 'К-ВО', style: 'th', alignment: 'right' }, { text: 'ЕД. ЦЕНА', style: 'th', alignment: 'right' }, { text: 'СТОЙНОСТ', style: 'th', alignment: 'right' }],
-          ...items.map((x, i) => [String(i + 1), x.description, 'бр.', { text: String(Number(x.qty)), alignment: 'right' }, { text: money(x.price), alignment: 'right' }, { text: money(x.amount), alignment: 'right' }])] },
+          ...groupInvoiceLines(items).map((x, i) => [String(i + 1), x.text, 'бр.', { text: String(x.qty), alignment: 'right' }, { text: money(x.price), alignment: 'right' }, { text: money(x.amount), alignment: 'right' }])] },
         layout: { hLineWidth: (i, n) => (i === 0 || i === 1 || i === n.table.body.length ? 0.8 : 0.3), vLineWidth: () => 0, hLineColor: (i) => (i <= 1 ? RP.ink : RP.rule), paddingTop: () => 5, paddingBottom: () => 5 } },
       { columns: [{ width: '*', text: '' }, { width: 220, table: { widths: ['*', 80], body: [
         ['Данъчна основа', { text: money(inv.status === 'draft' ? items.reduce((t, x) => t + Number(x.amount), 0) : inv.total) + ' €', alignment: 'right' }],
+        ['Начислен ДДС', { text: '0,00 €', alignment: 'right' }],
         [{ text: 'СУМА ЗА ПЛАЩАНЕ', bold: true }, { text: money(inv.status === 'draft' ? items.reduce((t, x) => t + Number(x.amount), 0) : inv.total) + ' €', bold: true, fontSize: 12, alignment: 'right' }]] },
         layout: { hLineWidth: (i, n) => (i === n.table.body.length - 1 ? 1 : 0), vLineWidth: () => 0, paddingTop: () => 4, paddingBottom: () => 4 } }], margin: [0, 10, 0, 0] },
-      { text: 'Основание за неначисляване на ДДС: чл. 113, ал. 9 от ЗДДС — доставчикът не е регистриран по ЗДДС.', fontSize: 8.5, margin: [0, 14, 0, 0] },
+      { text: [{ text: 'Словом: ', color: RP.muted }, { text: bgWords(inv.status === 'draft' ? items.reduce((t, x) => t + Number(x.amount), 0) : inv.total), bold: true }], margin: [0, 10, 0, 0] },
+      { text: 'Основание за неначисляване на ДДС: чл. 113, ал. 9 от ЗДДС — лицето не е регистрирано по ЗДДС.', fontSize: 8.5, margin: [0, 6, 0, 0] },
       { columns: [
         { stack: [{ text: 'НАЧИН НА ПЛАЩАНЕ', style: 'kl' }, { text: PAY_METHOD[inv.payment_method] || 'Банков превод', margin: [0, 3, 0, 0] },
           ...(inv.payment_method !== 'cash' && S.iban ? [{ text: `IBAN: ${S.iban}${S.bic ? ' · BIC: ' + S.bic : ''}${S.bank ? ' · ' + S.bank : ''}`, margin: [0, 2, 0, 0] }] : [])] },
         { stack: [{ text: 'СРОК ЗА ПЛАЩАНЕ', style: 'kl' }, { text: inv.due_on ? fmtD(inv.due_on) : '—', margin: [0, 3, 0, 0] }] }], margin: [0, 14, 0, 0] },
       ...(inv.note ? [{ text: inv.note, margin: [0, 10, 0, 0] }] : []),
-      { columns: [{ stack: [{ text: 'ПОЛУЧАТЕЛ', style: 'kl' }, { text: '\n\n.................................' }] },
+      { columns: [{ stack: [{ text: 'ПОЛУЧАТЕЛ', style: 'kl' }, { text: B.mol || '', margin: [0, 3, 0, 0] }, { text: '\n.................................' }] },
         { stack: [{ text: 'СЪСТАВИЛ', style: 'kl' }, { text: S.mol || '', margin: [0, 3, 0, 0] }, { text: '\n.................................' }] }], margin: [0, 36, 0, 0] },
+      { text: 'Съгласно чл. 6, ал. 1 от Закона за счетоводството, чл. 114 от ЗДДС и чл. 78 от ППЗДДС печатът и подписът не са задължителни реквизити на фактурата.', fontSize: 7, color: RP.muted, margin: [0, 18, 0, 0] },
       ...(inv.status === 'cancelled' ? [{ text: `Анулирана: ${inv.cancel_reason || ''}`, color: RP.accent, margin: [0, 16, 0, 0] }] : []),
     ],
     defaultStyle: { font: 'Roboto', fontSize: 9, color: RP.ink, lineHeight: 1.2 },
