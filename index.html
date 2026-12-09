@@ -725,6 +725,7 @@
   .badge.ok { border-color: var(--ok); color: var(--ok); } .badge.warn { border-color: var(--warn); color: var(--warn); }
   .kasa-old { margin-top: 14px; }
   .inv-auto { margin-bottom: 16px; }
+  .inv-cl { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px 20px; margin: 10px 0 16px; }
   .inv-switch { display: flex; align-items: center; gap: 12px; cursor: pointer; }
   .inv-switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
   .inv-switch .sw { width: 46px; height: 26px; border: 2px solid var(--ink); position: relative; flex-shrink: 0; background: var(--paper); transition: background .15s; }
@@ -1570,7 +1571,7 @@
         </div>
       </button>
       <button class="btn secondary" id="logout-btn">Изход</button>
-      <div class="version">v0.66 — изтриване на фактури (поправка)</div>
+      <div class="version">v0.67 — фактури по клиент, на лице или фирма</div>
     </div>
   </aside>
 
@@ -4122,6 +4123,15 @@ $('c-add').addEventListener('click', () => openClient(null));
 
 /* --- client file --- */
 let clCurrent = null;
+const invoiceTo = (c) => c?.invoice_to || (c?.kind === 'person' ? 'person' : 'company');
+// who the invoice is made out to — the client personally, or the company they asked for
+function buyerOf(c) {
+  if (!c) return {};
+  const email = c.billing_email || c.contact_email;
+  return invoiceTo(c) === 'company'
+    ? { name: c.legal_name || c.name, eik: c.eik, vat: c.vat_number, mol: c.mol, address: c.billing_address, email, kind: 'company' }
+    : { name: c.kind === 'person' ? c.name : (c.contact_name || c.name), address: c.billing_address, email, kind: 'person' };
+}
 function clientDataForm(c, manage) {
   const v = (k) => esc(c?.[k] ?? '');
   return `<form class="cl-form" novalidate>
@@ -4137,15 +4147,22 @@ function clientDataForm(c, manage) {
       <div class="field"><label>Телефон</label><input class="input" name="contact_phone" type="tel" inputmode="tel" value="${v('contact_phone')}" autocomplete="off" placeholder="+359…"></div>
       <div class="field"><label>Имейл</label><input class="input" name="contact_email" type="email" inputmode="email" value="${v('contact_email')}" autocomplete="off"></div>
     </div>
-    <div class="sf-group">Данни за фактура</div>
-    <div class="field"><label>Юридическо име</label><input class="input" name="legal_name" value="${v('legal_name')}" autocomplete="off" placeholder="напр. ТЕХ ОФИС ООД"></div>
+    <div class="sf-group">Фактуриране</div>
+    <div class="field"><label>Фактурата се издава на</label>
+      <div class="seg"><label><input type="radio" name="invoice_to" value="person" ${invoiceTo(c) === 'person' ? 'checked' : ''}><span>${ic('user')} Лично на клиента</span></label>
+      <label><input type="radio" name="invoice_to" value="company" ${invoiceTo(c) === 'company' ? 'checked' : ''}><span>${ic('office')} На фирма</span></label></div></div>
+    <div class="bill-co" ${invoiceTo(c) === 'company' ? '' : 'hidden'}>
+    <div class="field"><label>Име на фирмата</label><input class="input" name="legal_name" value="${v('legal_name')}" autocomplete="off" placeholder="напр. ТЕХ ОФИС ООД"></div>
     <div class="two">
       <div class="field"><label>ЕИК / Булстат</label><input class="input" name="eik" value="${v('eik')}" inputmode="numeric" autocomplete="off"></div>
-      <div class="field"><label>ДДС номер</label><input class="input" name="vat_number" value="${v('vat_number')}" autocomplete="off" placeholder="BG…"></div>
+      <div class="field"><label>ДДС номер</label><input class="input" name="vat_number" value="${v('vat_number')}" autocomplete="off" placeholder="BG… (ако има)"></div>
     </div>
     <div class="field"><label>МОЛ</label><input class="input" name="mol" value="${v('mol')}" autocomplete="off"></div>
+    </div>
     <div class="field"><label>Адрес за фактура</label><input class="input" name="billing_address" value="${v('billing_address')}" autocomplete="off"></div>
     <div class="field"><label>Имейл за фактури</label><input class="input" name="billing_email" type="email" inputmode="email" value="${v('billing_email')}" autocomplete="off"></div>
+    <label class="check"><input type="checkbox" name="auto_invoice" ${c?.auto_invoice ? 'checked' : ''}><span class="box"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3.2 3L13 4.5"/></svg></span>Автоматична месечна фактура</label>
+    <p class="note">На 1-во число се подготвя чернова за абонаментните почиствания на клиента от предходния месец. Вие я преглеждате и издавате.</p>
     <div class="sf-group">Друго</div>
     <div class="field"><label>Откъде дойде</label><input class="input" name="source" value="${v('source')}" autocomplete="off" list="cl-sources" placeholder="напр. препоръка, Google, Facebook"></div>
     <div class="field"><label>Бележки</label><textarea class="input" name="notes" rows="3">${v('notes')}</textarea></div>
@@ -4307,15 +4324,19 @@ async function refreshClient(id, tab) {
   if ($('dlg-client').open) renderClientFile($('cl-root'), data, canManageClients(), tab);
 }
 
+const clCurrentAlert = (root, msg) => clAlert(root, 'error', msg);
 function bindClientForm(root, c) {
   const f = root.querySelector('.cl-form'); if (!f) return;
+  f.querySelectorAll('input[name="invoice_to"]').forEach((r) => r.addEventListener('change', () => { f.querySelector('.bill-co').hidden = r.value !== 'company' || !r.checked; }));
   f.addEventListener('submit', async (e) => {
     e.preventDefault();
     const v = (n) => (f[n]?.value || '').trim() || null;
     const row = { kind: f.querySelector('input[name="kind"]:checked').value, name: v('name'), status: v('status') || 'active', vip: !!f.vip?.checked,
       contact_name: v('contact_name'), contact_phone: v('contact_phone'), contact_email: v('contact_email'),
       legal_name: v('legal_name'), eik: v('eik'), vat_number: v('vat_number'), mol: v('mol'), billing_address: v('billing_address'), billing_email: v('billing_email'),
+      invoice_to: f.querySelector('input[name="invoice_to"]:checked')?.value || 'person', auto_invoice: !!f.auto_invoice?.checked,
       source: v('source'), notes: v('notes') };
+    if (row.invoice_to === 'company' && (!row.legal_name || !row.eik)) return clCurrentAlert(root, 'Попълнете име на фирмата и ЕИК, или изберете „Лично на клиента“.');
     if (!row.name) { clAlert(root, 'error', 'Въведете име на клиента.'); return f.name.focus(); }
     for (const k of ['contact_email', 'billing_email']) if (row[k] && !validEmail(row[k])) return clAlert(root, 'error', 'Невалиден имейл.');
     if (row.eik && !/^\d{9}(\d{4})?$/.test(row.eik.replace(/\s/g, ''))) return clAlert(root, 'error', 'ЕИК трябва да е 9 или 13 цифри.');
@@ -6082,15 +6103,14 @@ async function ensureAutoInvoices() {
   if (!canInvoice() || invAutoBusy) return;
   invAutoBusy = true;
   try {
-    const cfg = await loadInvCfg(); if (!cfg.auto) return;
     const period = ymAdd(ymOf(new Date()), -1);
-    if ((cfg.done_periods || []).includes(period)) return;
-    const { data: claimed } = await supabase.rpc('claim_invoice_period', { p_period: period });
-    if (!claimed) return;
     const [from, to] = [ymStart(period), ymStart(ymAdd(period, 1))];
     let made = 0;
     for (const c of await invClients()) {
-      const props = (c.properties || []).filter((p) => p.invoice && isSubscription(p));
+      if (!c.auto_invoice || (c.auto_invoiced_period && c.auto_invoiced_period >= period)) continue;
+      const { data: claimed } = await supabase.rpc('claim_client_invoice_period', { p_client: c.id, p_period: period });
+      if (!claimed) continue;
+      const props = (c.properties || []).filter((p) => p.invoice !== false && isSubscription(p));
       if (!props.length) continue;
       const items = await freeCleanings(props, from, to);
       if (!items.length) continue;
@@ -6119,9 +6139,10 @@ async function renderInvoices() {
   const lastNo = done.length ? Math.max(...done.map((i) => Number(i.number) || 0)) : null;
   box.innerHTML = `
     <div class="card fcard inv-auto">
-      <label class="inv-switch"><input type="checkbox" id="inv-auto" ${cfg.auto ? 'checked' : ''} ${owner ? '' : 'disabled'}><span class="sw"></span>
-        <span><b>Автоматично фактуриране</b><small>${cfg.auto ? 'Включено' : 'Изключено'}${owner ? '' : ' · само собственик може да го променя'}</small></span></label>
-      <p class="note">${cfg.auto ? 'На 1-во число всеки месец се подготвят чернови за абонаментните почиствания от предходния месец — за обектите с отметка „издава се фактура“. Прегледайте ги, махнете почистванията, които клиентът не иска във фактурата, и ги издайте.' : 'Фактурите се правят ръчно с бутона „Нова фактура“. Включете автоматичното фактуриране, за да се подготвят чернови всеки месец.'}</p>
+      <b>Автоматично фактуриране по клиенти</b>
+      <p class="note">За включените клиенти на 1-во число се подготвя чернова за абонаментните почиствания от предходния месец. Прегледайте я, махнете ненужните почиствания и я издайте. Останалите се фактурират ръчно с „Нова фактура“.</p>
+      <div class="inv-cl">${cls.filter((c) => c.status !== 'ended' || c.auto_invoice).map((c) => `<label class="inv-switch"><input type="checkbox" data-auto-cl="${c.id}" ${c.auto_invoice ? 'checked' : ''} ${can ? '' : 'disabled'}><span class="sw"></span>
+        <span><b>${esc(c.name)}</b><small>${invoiceTo(c) === 'company' ? 'на фирма ' + esc(c.legal_name || '—') : 'лично'}</small></span></label>`).join('') || '<div class="empty sm">Няма клиенти.</div>'}</div>
       <div class="inv-top">
         ${can ? `<button class="btn" type="button" id="inv-new"><span class="label">${ic('plus')} Нова фактура</span></button>` : ''}
         ${owner ? `<button class="btn secondary" type="button" id="inv-set"><span class="label">Данни на фирмата и номерация</span></button>` : ''}
@@ -6133,12 +6154,13 @@ async function renderInvoices() {
     <h3 class="pays-h">Издадени</h3>
     ${done.length ? `<div class="pay-list">${done.map((i) => `<div class="pay-row inv-row${i.status === 'cancelled' ? ' old' : ''}"><div><b>№ ${invNo(i.number)}</b> · ${esc(i.buyer?.name || cname[i.client_id] || '')}<small>${fmtD(i.issued_on)} · ${eur(i.total)}${i.status === 'cancelled' ? ' · <b class="neg">АНУЛИРАНА</b>' : ''}</small></div>
       <div class="owe-act">${can && i.number === lastNo ? `<button class="sq-btn sm" type="button" data-inv-del="${i.id}" title="Изтрий" aria-label="Изтрий фактурата">${ic('trash')}</button>` : ''}<button class="sq-btn sm" type="button" data-pdf="${i.id}" title="PDF" aria-label="Свали PDF">PDF</button><button class="btn sm secondary" type="button" data-inv="${i.id}"><span class="label">Отвори</span></button></div></div>`).join('')}</div>` : '<div class="empty sm">Още няма издадени фактури.</div>'}`;
-  $('inv-auto')?.addEventListener('change', async (e) => {
-    const on = e.target.checked;
-    const { error: e2 } = await supabase.from('app_settings').update({ value: { ...cfg, auto: on }, updated_at: new Date().toISOString() }).eq('key', 'invoicing');
-    if (e2) { e.target.checked = !on; return toast(authMessage(e2)); }
-    toast(on ? 'Автоматичното фактуриране е включено.' : 'Автоматичното фактуриране е изключено.'); renderInvoices();
-  });
+  box.querySelectorAll('[data-auto-cl]').forEach((el) => el.addEventListener('change', async () => {
+    const on = el.checked, c = cls.find((x) => x.id === el.dataset.autoCl);
+    const { error: e2 } = await supabase.from('clients').update({ auto_invoice: on }).eq('id', c.id);
+    if (e2) { el.checked = !on; return toast(authMessage(e2)); }
+    const k = clients.find((x) => x.id === c.id); if (k) k.auto_invoice = on;
+    toast(on ? `Автоматични фактури за ${c.name}: включени.` : `Автоматични фактури за ${c.name}: изключени.`);
+  }));
   $('inv-new')?.addEventListener('click', () => openInvoice(null, cls));
   $('inv-set')?.addEventListener('click', () => openInvSettings(cfg));
   INV_LAST = lastNo;
@@ -6222,15 +6244,17 @@ async function editDraft(inv, items, client) {
   const have = new Set(rows.map((r) => r.key));
   free.forEach((x) => { if (!have.has(x.key)) rows.push({ key: x.key, on: false, event_id: x.event_id, occ_start: x.occ_start, property_id: x.prop.id, s: x.s, description: lineText(x.prop, x.s), price: x.price }); });
   rows.sort((a, b) => (a.s || 0) - (b.s || 0));
-  const missing = client.kind === 'company' && (!client.eik || !client.billing_address);
+  const bco = invoiceTo(client) === 'company';
+  const missing = bco && (!client.legal_name || !client.eik || !client.billing_address);
   const pm = inv?.payment_method || 'bank';
   const total = () => rows.filter((r) => r.on).reduce((t, r) => t + r.price, 0);
   const byMonth = {};
   rows.forEach((r) => { const k = r.s ? ymOf(r.s) : 'other'; (byMonth[k] ||= []).push(r); });
   body.innerHTML = `
-    <h2 id="inv-title">${inv ? 'Чернова на фактура' : 'Нова фактура'} — ${esc(client.legal_name || client.name)}</h2>
+    <h2 id="inv-title">${inv ? 'Чернова на фактура' : 'Нова фактура'} — ${esc(client.name)}</h2>
+    <p class="note">Издава се на: <b>${esc(buyerOf(client).name || '')}</b>${bco ? ` · фирма, ЕИК ${esc(client.eik || '—')}` : ' · лично'} — променя се в досието на клиента.</p>
     <p class="lead">${inv?.auto ? 'Автоматична чернова за ' + esc(ymLabel(inv.period)) + '. ' : ''}Отметнете почистванията, които влизат във фактурата. Махнатите остават свободни за друга фактура.</p>
-    ${missing ? `<div class="alert info">Клиентът е фирма, но липсват ${[!client.eik && 'ЕИК', !client.billing_address && 'адрес за фактуриране'].filter(Boolean).join(' и ')}. Попълнете ги в досието на клиента (Клиенти → Данни), преди да издадете фактурата.</div>` : ''}
+    ${missing ? `<div class="alert info">Фактурата е на фирма, но липсват ${[!client.legal_name && 'име на фирмата', !client.eik && 'ЕИК', !client.billing_address && 'адрес за фактуриране'].filter(Boolean).join(', ')}. Попълнете ги в досието на клиента (Клиенти → Данни), преди да издадете фактурата.</div>` : ''}
     <div class="inv-lines">${Object.keys(byMonth).sort().map((k) => `<div class="inv-month"><div class="inv-mh"><b>${k === 'other' ? 'Други редове' : esc(ymLabel(k))}</b>
       <button type="button" class="link-btn" data-all="${k}">всички</button> · <button type="button" class="link-btn" data-none="${k}">нито едно</button></div>
       ${byMonth[k].map((r) => `<label class="inv-line"><input type="checkbox" data-k="${esc(r.key)}" ${r.on ? 'checked' : ''}><span>${esc(r.description)}</span><b>${eur(r.price)}</b></label>`).join('')}</div>`).join('') || '<div class="empty sm">Клиентът няма изпълнени почиствания, които да не са във фактура.</div>'}</div>
@@ -6285,8 +6309,8 @@ async function editDraft(inv, items, client) {
   $('inv-del')?.addEventListener('click', () => deleteInvoice(inv));
   $('inv-issue').addEventListener('click', async (e) => {
     if (!rows.some((r) => r.on)) return setAlert('inv-alert', 'error', 'Отметнете поне едно почистване.');
-    if (missing) return setAlert('inv-alert', 'error', 'Попълнете ЕИК и адрес за фактуриране на клиента, преди да издадете фактурата.');
-    const ok = await confirmDialog({ title: `Издаване на фактура № ${invNo(INVCFG?.next_number || 1)}?`, text: `${client.legal_name || client.name} · ${eur(total())}. След издаване фактурата не може да се променя — само да се анулира.`, ok: 'Издай' });
+    if (missing) return setAlert('inv-alert', 'error', 'Попълнете данните на фирмата в досието на клиента, преди да издадете фактурата.');
+    const ok = await confirmDialog({ title: `Издаване на фактура № ${invNo(INVCFG?.next_number || 1)}?`, text: `${buyerOf(client).name} · ${eur(total())}. След издаване фактурата не може да се променя — само да се анулира.`, ok: 'Издай' });
     if (!ok) return;
     const btn = $('inv-issue'); busy(btn, true, 'Издаване…');
     const d = await saveRows();
@@ -6368,7 +6392,9 @@ async function downloadInvoice(id) {
   const [{ data: inv }, , cfg] = await Promise.all([supabase.from('invoices').select('*, invoice_items(*)').eq('id', id).single(), loadPdf(), loadInvCfg()]);
   if (!inv) return toast('Фактурата не е намерена.');
   const items = (inv.invoice_items || []).filter((x) => x.active || inv.status === 'cancelled').sort((a, b) => a.position - b.position);
-  const S = inv.status === 'draft' ? (cfg.seller || {}) : (inv.seller || {}), B = inv.buyer || {};
+  let B = inv.buyer || {};
+  if (inv.status === 'draft') { const { data: dc } = await supabase.from('clients').select('*').eq('id', inv.client_id).single(); B = buyerOf(dc); }
+  const S = inv.status === 'draft' ? (cfg.seller || {}) : (inv.seller || {});
   const party = (t, p, extra = []) => ({ stack: [{ text: t, style: 'kl' }, { text: p.name || '—', bold: true, fontSize: 11, margin: [0, 2, 0, 3] },
     ...[['ЕИК', p.eik], ['ДДС №', p.vat], ['Адрес', p.address], ['МОЛ', p.mol], ...extra].filter(([, v]) => v).map(([k, v]) => ({ text: [{ text: k + ': ', color: RP.muted }, v] }))] });
   const money = (n) => Number(n || 0).toLocaleString('bg-BG', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
