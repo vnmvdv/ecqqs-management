@@ -724,6 +724,31 @@
   .clock-team .btn.sm { width: auto; padding: 7px 10px; font-size: 12.5px; min-height: 0; }
   .badge.ok { border-color: var(--ok); color: var(--ok); } .badge.warn { border-color: var(--warn); color: var(--warn); }
   .kasa-old { margin-top: 14px; }
+  .inv-auto { margin-bottom: 16px; }
+  .inv-switch { display: flex; align-items: center; gap: 12px; cursor: pointer; }
+  .inv-switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .inv-switch .sw { width: 46px; height: 26px; border: 2px solid var(--ink); position: relative; flex-shrink: 0; background: var(--paper); transition: background .15s; }
+  .inv-switch .sw::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; background: var(--ink); transition: transform .15s, background .15s; }
+  .inv-switch input:checked + .sw { background: var(--ink); }
+  .inv-switch input:checked + .sw::after { transform: translateX(20px); background: var(--paper); }
+  .inv-switch input:focus-visible + .sw { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .inv-switch b { display: block; } .inv-switch small { color: var(--muted); }
+  .inv-top { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .inv-top .btn { width: auto; }
+  .inv-row .btn.sm { width: auto; padding: 7px 12px; min-height: 0; font-size: 12.5px; }
+  .inv-row.old { opacity: .6; }
+  .inv-month { border: 1px solid var(--rule); margin: 10px 0; }
+  .inv-mh { display: flex; gap: 6px; align-items: baseline; padding: 8px 10px; background: var(--paper-2); font-size: 13px; }
+  .inv-mh b { flex: 1; text-transform: capitalize; }
+  .inv-line { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-top: 1px solid var(--rule); cursor: pointer; font-size: 14px; }
+  .inv-line span { flex: 1; } .inv-line input { width: 18px; height: 18px; }
+  .inv-line:has(input:not(:checked)) { color: var(--muted); } .inv-line:has(input:not(:checked)) b { text-decoration: line-through; }
+  .inv-extra { margin: 10px 0; } .inv-extra summary { cursor: pointer; font-size: 13px; }
+  .inv-total { display: flex; justify-content: space-between; align-items: baseline; border-top: 2px solid var(--ink); padding-top: 10px; margin-top: 10px; }
+  .inv-total b { font-family: var(--font-mono, monospace); font-size: 22px; }
+  .inv-acts { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+  .inv-acts .btn { width: auto; }
+  @media (max-width: 640px) { #sec-finances .f-tabs { grid-template-columns: repeat(3, 1fr) !important; } }
   .kasa-old summary { cursor: pointer; font-size: 13px; color: var(--muted); padding: 6px 0; }
   .kasa-row.old { opacity: .6; }
   /* long staff forms: keep the save button in view */
@@ -1545,7 +1570,7 @@
         </div>
       </button>
       <button class="btn secondary" id="logout-btn">Изход</button>
-      <div class="version">v0.62 — снимка при пристигане и тръгване</div>
+      <div class="version">v0.63 — фактури (автоматични и ръчни)</div>
     </div>
   </aside>
 
@@ -1639,11 +1664,13 @@
         <button type="button" role="tab" class="sf-tab" data-ftab="exp" aria-selected="false">Разходи</button>
         <button type="button" role="tab" class="sf-tab" data-ftab="goal" aria-selected="false">Цели</button>
         <button type="button" role="tab" class="sf-tab" data-ftab="kasa" aria-selected="false">Каса</button>
+        <button type="button" role="tab" class="sf-tab" data-ftab="inv" aria-selected="false">Фактури</button>
       </div>
       <div id="f-body"></div>
       <div id="f-pays" hidden></div>
       <div id="f-exp" hidden></div>
       <div id="f-kasa" hidden></div>
+      <div id="f-inv" hidden></div>
       <div id="f-goal" hidden></div>
     </section>
 
@@ -1899,6 +1926,13 @@
 </dialog>
 
 <!-- Client file -->
+<dialog class="sheet wide" id="dlg-inv" aria-labelledby="inv-title">
+  <div class="sheet-inner">
+    <button class="x" data-close aria-label="Затвори">×</button>
+    <div id="inv-body"></div>
+  </div>
+</dialog>
+
 <dialog class="sheet wide" id="dlg-client" aria-label="Клиент">
   <div class="sheet-inner">
     <button class="x" data-close aria-label="Затвори">×</button>
@@ -5402,7 +5436,8 @@ let finYM = ymOf(new Date());
 async function loadFinances() {
   const onlyPays = me?.role === 'manager';
   document.querySelectorAll('[data-ftab]').forEach((t) => { t.hidden = onlyPays && t.dataset.ftab !== 'pay'; });
-  document.querySelector('#sec-finances .f-tabs').style.gridTemplateColumns = onlyPays ? '1fr' : 'repeat(5, 1fr)';
+  document.querySelector('#sec-finances .f-tabs').style.gridTemplateColumns = onlyPays ? '1fr' : 'repeat(6, 1fr)';
+  ensureAutoInvoices();
   if (onlyPays) { finTab = 'main'; return openPaysTab(); }
   const box = $('f-body');
   if (!FD) box.innerHTML = '<div class="empty">Зареждане…</div>';
@@ -5979,8 +6014,9 @@ function renderFinances() {
 document.querySelectorAll('[data-ftab]').forEach((t) => t.addEventListener('click', () => {
   finTab = t.dataset.ftab;
   document.querySelectorAll('[data-ftab]').forEach((x) => { x.classList.toggle('active', x === t); x.setAttribute('aria-selected', String(x === t)); });
-  $('f-body').hidden = finTab !== 'main'; $('f-exp').hidden = finTab !== 'exp'; $('f-goal').hidden = finTab !== 'goal'; $('f-pays').hidden = finTab !== 'pay'; $('f-kasa').hidden = finTab !== 'kasa';
-  document.querySelector('.fin-bar').hidden = ['goal', 'pay', 'kasa'].includes(finTab);     // these aren't tied to the selected month
+  $('f-body').hidden = finTab !== 'main'; $('f-exp').hidden = finTab !== 'exp'; $('f-goal').hidden = finTab !== 'goal'; $('f-pays').hidden = finTab !== 'pay'; $('f-kasa').hidden = finTab !== 'kasa'; $('f-inv').hidden = finTab !== 'inv';
+  document.querySelector('.fin-bar').hidden = ['goal', 'pay', 'kasa', 'inv'].includes(finTab);     // these aren't tied to the selected month
+  if (finTab === 'inv') renderInvoices();
   if (finTab === 'goal') loadGoal().then(renderGoal);
   if (finTab === 'kasa') renderKasa();
   if (finTab === 'pay') openPaysTab();
@@ -5988,6 +6024,334 @@ document.querySelectorAll('[data-ftab]').forEach((t) => t.addEventListener('clic
 $('f-prev').addEventListener('click', () => { finYM = ymAdd(finYM, -1); renderFinances(); });
 $('f-next').addEventListener('click', () => { finYM = ymAdd(finYM, 1); renderFinances(); });
 $('f-today').addEventListener('click', () => { finYM = ymOf(new Date()); renderFinances(); });
+
+/* ======================= Фактури ======================= */
+// automatic: on the 1st, drafts for last month's subscription cleanings (properties with „издава се фактура“);
+// manual: pick a client, tick any of their cleanings that aren't on an invoice yet. Issuing gives the next
+// 10-digit number and locks the invoice; a mistake is fixed by cancelling it (the cleanings become free again).
+let INVCFG = null;
+const invNo = (n) => (n ? String(n).padStart(10, '0') : 'чернова');
+const INV_ST = { draft: 'Чернова', issued: 'Издадена', cancelled: 'Анулирана' };
+const canInvoice = () => ['owner', 'accountant'].includes(me?.role);
+async function loadInvCfg() {
+  const { data } = await supabase.from('app_settings').select('value').eq('key', 'invoicing').maybeSingle();
+  INVCFG = data?.value || { auto: false, next_number: 1, due_days: 14, seller: {} };
+  return INVCFG;
+}
+async function invClients() {
+  const { data } = await supabase.from('clients').select('*, properties(*)').order('name');
+  return data || [];
+}
+const isSubscription = (p) => !!p.schedule && p.schedule.freq && p.schedule.freq !== 'once';
+// done cleanings of these properties that are not on a live invoice
+async function freeCleanings(props, from, to) {
+  if (!props.length) return [];
+  await waitFor(() => window.rrule).catch(() => {});
+  const byId = Object.fromEntries(props.map((p) => [p.id, p]));
+  const { data: evs } = await supabase.from('events').select('id,title,start_at,end_at,all_day,recurrence,exdates,property_id,price').in('property_id', props.map((p) => p.id));
+  const now = new Date(), until = to && to < now ? to : now;
+  const occs = expandEvents(evs || [], until).filter((b) => b.e <= now && (!from || b.s >= from) && (!to || b.s < to));
+  const ids = [...new Set(occs.map((o) => o.r.id))];
+  const taken = new Set();
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data } = await supabase.from('invoice_items').select('event_id,occ_start').eq('active', true).in('event_id', ids.slice(i, i + 100));
+    (data || []).forEach((x) => taken.add(x.event_id + '|' + new Date(x.occ_start).getTime()));
+  }
+  return occs.filter((o) => !taken.has(o.r.id + '|' + o.s.getTime()))
+    .map((o) => { const p = byId[o.r.property_id]; return { key: o.r.id + '|' + o.s.getTime(), event_id: o.r.id, occ_start: o.s.toISOString(), s: o.s, prop: p, price: priceOf(o.r, p) || 0 }; })
+    .filter((x) => x.price > 0).sort((a, b) => a.s - b.s);
+}
+const lineText = (prop, d) => `${SERVICE[prop?.service_type] || 'Почистване'} — ${prop?.name || 'обект'}, ${d.toLocaleDateString('bg-BG', { day: '2-digit', month: '2-digit', year: 'numeric' })}`;
+async function createDraft(client, items, extra = {}) {
+  const methods = (client.properties || []).map((p) => p.payment_method).filter(Boolean);
+  const pm = methods.sort((a, b) => methods.filter((x) => x === b).length - methods.filter((x) => x === a).length)[0] || 'bank';
+  const { data: inv, error } = await supabase.from('invoices').insert({ client_id: client.id, payment_method: pm, ...extra }).select().single();
+  if (error) throw error;
+  if (items.length) {
+    const { error: e2 } = await supabase.from('invoice_items').insert(items.map((x, i) => ({ invoice_id: inv.id, event_id: x.event_id || null, occ_start: x.occ_start || null, property_id: x.prop?.id || x.property_id || null,
+      description: x.description || lineText(x.prop, x.s), qty: 1, price: x.price, amount: x.price, position: i })));
+    if (e2) { await supabase.from('invoices').delete().eq('id', inv.id); throw e2; }
+  }
+  return inv;
+}
+// the monthly automatic run — whoever with access opens the app first on/after the 1st triggers it
+let invAutoBusy = false;
+async function ensureAutoInvoices() {
+  if (!canInvoice() || invAutoBusy) return;
+  invAutoBusy = true;
+  try {
+    const cfg = await loadInvCfg(); if (!cfg.auto) return;
+    const period = ymAdd(ymOf(new Date()), -1);
+    if ((cfg.done_periods || []).includes(period)) return;
+    const { data: claimed } = await supabase.rpc('claim_invoice_period', { p_period: period });
+    if (!claimed) return;
+    const [from, to] = [ymStart(period), ymStart(ymAdd(period, 1))];
+    let made = 0;
+    for (const c of await invClients()) {
+      const props = (c.properties || []).filter((p) => p.invoice && isSubscription(p));
+      if (!props.length) continue;
+      const items = await freeCleanings(props, from, to);
+      if (!items.length) continue;
+      await createDraft(c, items, { auto: true, period });
+      made++;
+    }
+    if (made) toast(`Подготвени са ${made} чернови на фактури за ${ymLabel(period)} — прегледайте ги във Финанси → Фактури.`);
+  } catch (err) { console.warn('auto invoices', err); }
+  finally { invAutoBusy = false; }
+}
+
+async function renderInvoices() {
+  const box = $('f-inv'); if (!box.innerHTML) box.innerHTML = '<div class="empty">Зареждане…</div>';
+  await ensureAutoInvoices();
+  const cfg = await loadInvCfg();
+  const [{ data: invs, error }, cls] = await Promise.all([
+    supabase.from('invoices').select('*, invoice_items(amount, active)').order('created_at', { ascending: false }),
+    invClients(),
+  ]);
+  if (error) { box.innerHTML = `<div class="empty">${esc(authMessage(error))}</div>`; return; }
+  const cname = Object.fromEntries(cls.map((c) => [c.id, c.name]));
+  const drafts = (invs || []).filter((i) => i.status === 'draft');
+  const done = (invs || []).filter((i) => i.status !== 'draft').sort((a, b) => (b.number || 0) - (a.number || 0));
+  const draftTotal = (i) => (i.invoice_items || []).filter((x) => x.active).reduce((t, x) => t + Number(x.amount), 0);
+  const owner = isOwner(), can = canInvoice();
+  box.innerHTML = `
+    <div class="card fcard inv-auto">
+      <label class="inv-switch"><input type="checkbox" id="inv-auto" ${cfg.auto ? 'checked' : ''} ${owner ? '' : 'disabled'}><span class="sw"></span>
+        <span><b>Автоматично фактуриране</b><small>${cfg.auto ? 'Включено' : 'Изключено'}${owner ? '' : ' · само собственик може да го променя'}</small></span></label>
+      <p class="note">${cfg.auto ? 'На 1-во число всеки месец се подготвят чернови за абонаментните почиствания от предходния месец — за обектите с отметка „издава се фактура“. Прегледайте ги, махнете почистванията, които клиентът не иска във фактурата, и ги издайте.' : 'Фактурите се правят ръчно с бутона „Нова фактура“. Включете автоматичното фактуриране, за да се подготвят чернови всеки месец.'}</p>
+      <div class="inv-top">
+        ${can ? `<button class="btn" type="button" id="inv-new"><span class="label">${ic('plus')} Нова фактура</span></button>` : ''}
+        ${owner ? `<button class="btn secondary" type="button" id="inv-set"><span class="label">Данни на фирмата и номерация</span></button>` : ''}
+        <span class="note">Следващ номер: <b>${invNo(cfg.next_number || 1)}</b></span>
+      </div>
+    </div>
+    ${drafts.length ? `<h3 class="pays-h">Чернови · ${drafts.length}</h3><div class="pay-list">${drafts.map((i) => `<div class="pay-row inv-row"><div><b>${esc(cname[i.client_id] || 'Клиент')}</b><small>${i.auto ? 'автоматична · ' + esc(ymLabel(i.period)) : 'ръчна'} · ${(i.invoice_items || []).filter((x) => x.active).length} реда · ${eur(draftTotal(i))}</small></div>
+      <button class="btn sm" type="button" data-inv="${i.id}"><span class="label">Прегледай</span></button></div>`).join('')}</div>` : ''}
+    <h3 class="pays-h">Издадени</h3>
+    ${done.length ? `<div class="pay-list">${done.map((i) => `<div class="pay-row inv-row${i.status === 'cancelled' ? ' old' : ''}"><div><b>№ ${invNo(i.number)}</b> · ${esc(i.buyer?.name || cname[i.client_id] || '')}<small>${fmtD(i.issued_on)} · ${eur(i.total)}${i.status === 'cancelled' ? ' · <b class="neg">АНУЛИРАНА</b>' : ''}</small></div>
+      <div class="owe-act"><button class="sq-btn sm" type="button" data-pdf="${i.id}" title="PDF" aria-label="Свали PDF">PDF</button><button class="btn sm secondary" type="button" data-inv="${i.id}"><span class="label">Отвори</span></button></div></div>`).join('')}</div>` : '<div class="empty sm">Още няма издадени фактури.</div>'}`;
+  $('inv-auto')?.addEventListener('change', async (e) => {
+    const on = e.target.checked;
+    const { error: e2 } = await supabase.from('app_settings').update({ value: { ...cfg, auto: on }, updated_at: new Date().toISOString() }).eq('key', 'invoicing');
+    if (e2) { e.target.checked = !on; return toast(authMessage(e2)); }
+    toast(on ? 'Автоматичното фактуриране е включено.' : 'Автоматичното фактуриране е изключено.'); renderInvoices();
+  });
+  $('inv-new')?.addEventListener('click', () => openInvoice(null, cls));
+  $('inv-set')?.addEventListener('click', () => openInvSettings(cfg));
+  box.querySelectorAll('[data-inv]').forEach((b) => b.addEventListener('click', () => openInvoice(b.dataset.inv, cls)));
+  box.querySelectorAll('[data-pdf]').forEach((b) => b.addEventListener('click', () => downloadInvoice(b.dataset.pdf)));
+}
+
+function openInvSettings(cfg) {
+  const sel = cfg.seller || {};
+  const f = (k, l, v, ph = '') => `<div class="field"><label>${l}</label><input class="input" name="${k}" value="${esc(v ?? '')}" placeholder="${esc(ph)}" autocomplete="off"></div>`;
+  $('inv-body').innerHTML = `<h2 id="inv-title">Данни на фирмата и номерация</h2>
+    <form id="inv-set-form" novalidate>
+      ${f('name', 'Фирма', sel.name)}<div class="two">${f('eik', 'ЕИК', sel.eik)}${f('mol', 'Представляващ / МОЛ', sel.mol)}</div>
+      ${f('address', 'Седалище и адрес', sel.address)}
+      <div class="two">${f('bank', 'Банка', sel.bank)}${f('bic', 'BIC', sel.bic)}</div>${f('iban', 'IBAN', sel.iban, 'BG00 UBBS 0000 0000 0000 00')}
+      <div class="two">${f('email', 'Имейл', sel.email)}${f('phone', 'Телефон', sel.phone)}</div>
+      <div class="two"><div class="field"><label>Следващ номер на фактура</label><input class="input" name="next" type="number" min="1" step="1" value="${cfg.next_number || 1}"></div>
+        <div class="field"><label>Срок за плащане (дни)</label><input class="input" name="due" type="number" min="0" step="1" value="${cfg.due_days ?? 14}"></div></div>
+      <p class="note">Номерата са поредни, 10 цифри. Ако вече сте издавали фактури другаде, въведете номера след последния издаден.</p>
+      <div id="inv-set-alert" role="alert"></div>
+      <div class="actions"><button class="btn" type="submit"><span class="label">Запази</span></button></div>
+    </form>`;
+  $('dlg-inv').showModal();
+  $('inv-set-form').addEventListener('submit', async (e) => {
+    e.preventDefault(); const F = e.target;
+    const seller = Object.fromEntries(['name', 'eik', 'mol', 'address', 'bank', 'bic', 'iban', 'email', 'phone'].map((k) => [k, F[k].value.trim()]));
+    seller.web = sel.web || 'evercleanqqs.com';
+    const next = Math.max(1, parseInt(F.next.value, 10) || 1), due = Math.max(0, parseInt(F.due.value, 10) || 0);
+    const { data: used } = await supabase.from('invoices').select('number').gte('number', next).limit(1);
+    if (used?.length) return setAlert('inv-set-alert', 'error', `Номер ${invNo(used[0].number)} вече е издаден — изберете по-голям.`);
+    const { error } = await supabase.from('app_settings').update({ value: { ...cfg, seller, next_number: next, due_days: due }, updated_at: new Date().toISOString() }).eq('key', 'invoicing');
+    if (error) return setAlert('inv-set-alert', 'error', authMessage(error));
+    $('dlg-inv').close(); toast('Запазено.'); renderInvoices();
+  });
+}
+
+// one dialog for: a new manual invoice (pick client), reviewing a draft (tick/untick cleanings), viewing an issued one
+async function openInvoice(id, cls) {
+  const body = $('inv-body');
+  body.innerHTML = '<div class="empty">Зареждане…</div>'; $('dlg-inv').showModal();
+  let inv = null, items = [];
+  if (id) {
+    const { data } = await supabase.from('invoices').select('*, invoice_items(*)').eq('id', id).single();
+    inv = data; items = (data?.invoice_items || []).sort((a, b) => a.position - b.position);
+  }
+  if (inv && inv.status !== 'draft') return viewIssued(inv, items);
+  if (!inv) {   // manual: choose the client first
+    const active = cls.filter((c) => c.status !== 'ended').concat(cls.filter((c) => c.status === 'ended'));
+    body.innerHTML = `<h2 id="inv-title">Нова фактура</h2>
+      <div class="field"><label>За кой клиент?</label><select class="input" id="inv-cl"><option value="">— изберете —</option>${active.map((c) => `<option value="${c.id}">${esc(c.name)}${c.status === 'ended' ? ' (приключил)' : ''}</option>`).join('')}</select></div>
+      <p class="note">След избора ще видите всички изпълнени почиствания на клиента, които още не са във фактура.</p>`;
+    $('inv-cl').addEventListener('change', (e) => { const c = cls.find((x) => x.id === e.target.value); if (c) editDraft(null, [], c); });
+    return;
+  }
+  editDraft(inv, items, cls.find((c) => c.id === inv.client_id));
+}
+
+async function editDraft(inv, items, client) {
+  const body = $('inv-body');
+  body.innerHTML = '<div class="empty">Търсене на почистванията…</div>';
+  const free = await freeCleanings(client.properties || []);
+  // rows: what's on the draft (ticked) + this client's other un-invoiced cleanings (unticked)
+  const rows = items.filter((x) => x.active).map((x) => ({ key: x.event_id ? x.event_id + '|' + new Date(x.occ_start).getTime() : 'x' + x.id, on: true, event_id: x.event_id, occ_start: x.occ_start, property_id: x.property_id,
+    s: x.occ_start ? new Date(x.occ_start) : null, description: x.description, price: Number(x.price) }));
+  const have = new Set(rows.map((r) => r.key));
+  free.forEach((x) => { if (!have.has(x.key)) rows.push({ key: x.key, on: false, event_id: x.event_id, occ_start: x.occ_start, property_id: x.prop.id, s: x.s, description: lineText(x.prop, x.s), price: x.price }); });
+  rows.sort((a, b) => (a.s || 0) - (b.s || 0));
+  const missing = client.kind === 'company' && (!client.eik || !client.billing_address);
+  const pm = inv?.payment_method || 'bank';
+  const total = () => rows.filter((r) => r.on).reduce((t, r) => t + r.price, 0);
+  const byMonth = {};
+  rows.forEach((r) => { const k = r.s ? ymOf(r.s) : 'other'; (byMonth[k] ||= []).push(r); });
+  body.innerHTML = `
+    <h2 id="inv-title">${inv ? 'Чернова на фактура' : 'Нова фактура'} — ${esc(client.legal_name || client.name)}</h2>
+    <p class="lead">${inv?.auto ? 'Автоматична чернова за ' + esc(ymLabel(inv.period)) + '. ' : ''}Отметнете почистванията, които влизат във фактурата. Махнатите остават свободни за друга фактура.</p>
+    ${missing ? `<div class="alert info">Клиентът е фирма, но липсват ${[!client.eik && 'ЕИК', !client.billing_address && 'адрес за фактуриране'].filter(Boolean).join(' и ')}. Попълнете ги в досието на клиента (Клиенти → Данни), преди да издадете фактурата.</div>` : ''}
+    <div class="inv-lines">${Object.keys(byMonth).sort().map((k) => `<div class="inv-month"><div class="inv-mh"><b>${k === 'other' ? 'Други редове' : esc(ymLabel(k))}</b>
+      <button type="button" class="link-btn" data-all="${k}">всички</button> · <button type="button" class="link-btn" data-none="${k}">нито едно</button></div>
+      ${byMonth[k].map((r) => `<label class="inv-line"><input type="checkbox" data-k="${esc(r.key)}" ${r.on ? 'checked' : ''}><span>${esc(r.description)}</span><b>${eur(r.price)}</b></label>`).join('')}</div>`).join('') || '<div class="empty sm">Клиентът няма изпълнени почиствания, които да не са във фактура.</div>'}</div>
+    <details class="inv-extra"><summary>+ Друг ред (напр. допълнителна услуга)</summary>
+      <div class="two"><div class="field"><label>Описание</label><input class="input" id="inv-x-d" placeholder="напр. Пране на мека мебел"></div><div class="field"><label>Сума (€)</label><input class="input" id="inv-x-a" type="number" min="0.01" step="0.01"></div></div>
+      <button class="btn secondary" type="button" id="inv-x-add"><span class="label">Добави реда</span></button></details>
+    <div class="two">
+      <div class="field"><label>Дата на издаване</label><input class="input" id="inv-date" type="date" value="${ymd(new Date())}"></div>
+      <div class="field"><label>Начин на плащане</label><select class="input" id="inv-pm">${Object.entries(PAY_METHOD).map(([k, l]) => `<option value="${k}"${k === pm ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+    </div>
+    <div class="field"><label>Бележка във фактурата (по желание)</label><input class="input" id="inv-note" value="${esc(inv?.note || '')}" placeholder="напр. по договор № 12/2026"></div>
+    <div class="inv-total"><span>Общо за плащане</span><b id="inv-tot">${eur(total())}</b></div>
+    <p class="note">Не се начислява ДДС на основание чл. 113, ал. 9 от ЗДДС — пише се автоматично във фактурата.</p>
+    <div id="inv-alert" role="alert"></div>
+    <div class="actions inv-acts">
+      ${inv ? `<button class="btn ghost-danger" type="button" id="inv-del"><span class="label">Изтрий черновата</span></button>` : ''}
+      <button class="btn secondary" type="button" id="inv-save"><span class="label">Запази черновата</span></button>
+      <button class="btn" type="button" id="inv-issue"><span class="label">Издай фактура № ${invNo(INVCFG?.next_number || 1)}</span></button>
+    </div>`;
+  const upd = () => { $('inv-tot').textContent = eur(total()); };
+  body.querySelectorAll('.inv-line input').forEach((cb) => cb.addEventListener('change', () => { rows.find((r) => r.key === cb.dataset.k).on = cb.checked; upd(); }));
+  const setMonth = (k, on) => { byMonth[k].forEach((r) => { r.on = on; }); body.querySelectorAll('.inv-line input').forEach((cb) => { const r = rows.find((x) => x.key === cb.dataset.k); cb.checked = r.on; }); upd(); };
+  body.querySelectorAll('[data-all]').forEach((b) => b.addEventListener('click', () => setMonth(b.dataset.all, true)));
+  body.querySelectorAll('[data-none]').forEach((b) => b.addEventListener('click', () => setMonth(b.dataset.none, false)));
+  $('inv-x-add').addEventListener('click', () => {
+    const d = $('inv-x-d').value.trim(), a = Number(String($('inv-x-a').value).replace(',', '.'));
+    if (!d || !(a > 0)) return toast('Въведете описание и сума.');
+    rows.push({ key: 'x' + Date.now(), on: true, description: d, price: a, s: null });
+    saveRows().then((saved) => { if (saved) openInvoice(saved.id, [client]); });
+  });
+  // write the ticked rows to the draft (creating it when needed)
+  async function saveRows() {
+    const on = rows.filter((r) => r.on);
+    try {
+      let d = inv;
+      if (!d) { if (!on.length) { setAlert('inv-alert', 'error', 'Отметнете поне едно почистване.'); return null; } d = await createDraft(client, [], {}); inv = d; }
+      const { error: e1 } = await supabase.from('invoices').update({ payment_method: $('inv-pm').value, note: $('inv-note').value.trim() || null }).eq('id', d.id);
+      if (e1) throw e1;
+      const { error: e2 } = await supabase.from('invoice_items').delete().eq('invoice_id', d.id);
+      if (e2) throw e2;
+      if (on.length) {
+        const { error: e3 } = await supabase.from('invoice_items').insert(on.map((r, i) => ({ invoice_id: d.id, event_id: r.event_id || null, occ_start: r.occ_start || null, property_id: r.property_id || null, description: r.description, qty: 1, price: r.price, amount: r.price, position: i })));
+        if (e3) throw e3;
+      }
+      return d;
+    } catch (err) {
+      setAlert('inv-alert', 'error', /invoice_items_one_live/.test(err.message || '') ? 'Някое от почистванията вече е в друга фактура. Затворете и отворете отново.' : authMessage(err));
+      return null;
+    }
+  }
+  $('inv-save').addEventListener('click', async (e) => { busy(e.currentTarget, true, 'Запазване…'); const d = await saveRows(); busy($('inv-save'), false); if (d) { $('dlg-inv').close(); toast('Черновата е запазена.'); renderInvoices(); } });
+  $('inv-del')?.addEventListener('click', async () => {
+    if (!(await confirmDialog({ title: 'Изтриване на черновата?', text: 'Почистванията в нея остават свободни за друга фактура.', ok: 'Изтрий' }))) return;
+    const { error } = await supabase.from('invoices').delete().eq('id', inv.id);
+    if (error) return setAlert('inv-alert', 'error', authMessage(error));
+    $('dlg-inv').close(); toast('Черновата е изтрита.'); renderInvoices();
+  });
+  $('inv-issue').addEventListener('click', async (e) => {
+    if (!rows.some((r) => r.on)) return setAlert('inv-alert', 'error', 'Отметнете поне едно почистване.');
+    if (missing) return setAlert('inv-alert', 'error', 'Попълнете ЕИК и адрес за фактуриране на клиента, преди да издадете фактурата.');
+    const ok = await confirmDialog({ title: `Издаване на фактура № ${invNo(INVCFG?.next_number || 1)}?`, text: `${client.legal_name || client.name} · ${eur(total())}. След издаване фактурата не може да се променя — само да се анулира.`, ok: 'Издай' });
+    if (!ok) return;
+    const btn = $('inv-issue'); busy(btn, true, 'Издаване…');
+    const d = await saveRows();
+    if (!d) return busy(btn, false);
+    const { data: n, error } = await supabase.rpc('issue_invoice', { p_id: d.id, p_issued_on: $('inv-date').value || ymd(new Date()) });
+    busy(btn, false);
+    if (error) return setAlert('inv-alert', 'error', authMessage(error));
+    $('dlg-inv').close(); toast(`Фактура № ${invNo(n)} е издадена.`); renderInvoices(); downloadInvoice(d.id);
+  });
+}
+
+function viewIssued(inv, items) {
+  const b = inv.buyer || {};
+  $('inv-body').innerHTML = `
+    <h2 id="inv-title">Фактура № ${invNo(inv.number)}${inv.status === 'cancelled' ? ' <span class="badge rq-rejected">анулирана</span>' : ''}</h2>
+    <p class="lead">${esc(b.name || '')} · издадена ${fmtD(inv.issued_on)} · ${eur(inv.total)}</p>
+    <div class="pay-list">${items.map((x) => `<div class="pay-row"><div>${esc(x.description)}</div><b>${eur(x.amount)}</b></div>`).join('')}</div>
+    ${inv.status === 'cancelled' ? `<p class="note">Анулирана на ${new Date(inv.cancelled_at).toLocaleDateString('bg-BG')}: ${esc(inv.cancel_reason || '')}</p>` : ''}
+    <div id="inv-alert" role="alert"></div>
+    <div class="actions inv-acts">
+      ${inv.status === 'issued' && canInvoice() ? `<button class="btn ghost-danger" type="button" id="inv-cancel"><span class="label">Анулирай</span></button>` : ''}
+      <button class="btn" type="button" id="inv-pdf"><span class="label">Свали PDF</span></button>
+    </div>`;
+  $('inv-pdf').addEventListener('click', () => downloadInvoice(inv.id));
+  $('inv-cancel')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    let r = $('inv-c-r');
+    if (!r) { btn.insertAdjacentHTML('beforebegin', '<input class="input" id="inv-c-r" placeholder="Причина за анулирането">'); $('inv-c-r').focus(); btn.className = 'btn danger'; btn.querySelector('.label').textContent = 'Потвърди анулирането'; return; }
+    const { error } = await supabase.rpc('cancel_invoice', { p_id: inv.id, p_reason: r.value });
+    if (error) return setAlert('inv-alert', 'error', authMessage(error));
+    $('dlg-inv').close(); toast(`Фактура № ${invNo(inv.number)} е анулирана. Почистванията ѝ са свободни за нова фактура.`); renderInvoices();
+  });
+}
+
+async function downloadInvoice(id) {
+  const [{ data: inv }, , cfg] = await Promise.all([supabase.from('invoices').select('*, invoice_items(*)').eq('id', id).single(), loadPdf(), loadInvCfg()]);
+  if (!inv) return toast('Фактурата не е намерена.');
+  const items = (inv.invoice_items || []).filter((x) => x.active || inv.status === 'cancelled').sort((a, b) => a.position - b.position);
+  const S = inv.status === 'draft' ? (cfg.seller || {}) : (inv.seller || {}), B = inv.buyer || {};
+  const party = (t, p, extra = []) => ({ stack: [{ text: t, style: 'kl' }, { text: p.name || '—', bold: true, fontSize: 11, margin: [0, 2, 0, 3] },
+    ...[['ЕИК', p.eik], ['ДДС №', p.vat], ['Адрес', p.address], ['МОЛ', p.mol], ...extra].filter(([, v]) => v).map(([k, v]) => ({ text: [{ text: k + ': ', color: RP.muted }, v] }))] });
+  const money = (n) => Number(n || 0).toLocaleString('bg-BG', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const doc = {
+    pageSize: 'A4', pageMargins: [40, 40, 40, 50],
+    info: { title: `Фактура ${invNo(inv.number)}`, author: S.name || 'EverClean QQS' },
+    footer: (pg, n) => ({ margin: [40, 16, 40, 0], columns: [{ text: [S.name, S.web, S.email, S.phone].filter(Boolean).join(' · '), fontSize: 7, color: RP.muted }, { text: `${pg} / ${n}`, alignment: 'right', fontSize: 7, color: RP.muted }] }),
+    content: [
+      { columns: [{ stack: [{ text: 'EverClean QQS', fontSize: 16, bold: true }, { text: S.name || '', fontSize: 8, color: RP.muted }] },
+        { stack: [{ text: inv.status === 'draft' ? 'ЧЕРНОВА НА ФАКТУРА' : 'ФАКТУРА', fontSize: 20, bold: true, alignment: 'right' }, { text: inv.status === 'cancelled' ? 'АНУЛИРАНА' : 'ОРИГИНАЛ', fontSize: 9, bold: true, alignment: 'right', color: inv.status === 'cancelled' ? RP.accent : RP.muted, characterSpacing: 1.5 }] }] },
+      { canvas: [{ type: 'line', x1: 0, y1: 0, x2: 515, y2: 0, lineWidth: 2, lineColor: RP.ink }], margin: [0, 10, 0, 10] },
+      { columns: [
+        { stack: [{ text: 'НОМЕР', style: 'kl' }, { text: invNo(inv.number), fontSize: 14, bold: true, margin: [0, 2, 0, 0] }] },
+        { stack: [{ text: 'ДАТА НА ИЗДАВАНЕ', style: 'kl' }, { text: inv.issued_on ? fmtD(inv.issued_on) : '—', bold: true, margin: [0, 3, 0, 0] }] },
+        { stack: [{ text: 'ДАТА НА ДАНЪЧНОТО СЪБИТИЕ', style: 'kl' }, { text: inv.service_on ? fmtD(inv.service_on) : '—', bold: true, margin: [0, 3, 0, 0] }] },
+        { stack: [{ text: 'МЯСТО НА СДЕЛКАТА', style: 'kl' }, { text: 'гр. София', bold: true, margin: [0, 3, 0, 0] }] }] },
+      { columns: [party('ПОЛУЧАТЕЛ', B), party('ДОСТАВЧИК', S)], columnGap: 24, margin: [0, 16, 0, 14] },
+      { table: { headerRows: 1, widths: [18, '*', 34, 30, 60, 66],
+        body: [[{ text: '№', style: 'th' }, { text: 'НАИМЕНОВАНИЕ НА УСЛУГАТА', style: 'th' }, { text: 'МЯРКА', style: 'th' }, { text: 'К-ВО', style: 'th', alignment: 'right' }, { text: 'ЕД. ЦЕНА', style: 'th', alignment: 'right' }, { text: 'СТОЙНОСТ', style: 'th', alignment: 'right' }],
+          ...items.map((x, i) => [String(i + 1), x.description, 'бр.', { text: String(Number(x.qty)), alignment: 'right' }, { text: money(x.price), alignment: 'right' }, { text: money(x.amount), alignment: 'right' }])] },
+        layout: { hLineWidth: (i, n) => (i === 0 || i === 1 || i === n.table.body.length ? 0.8 : 0.3), vLineWidth: () => 0, hLineColor: (i) => (i <= 1 ? RP.ink : RP.rule), paddingTop: () => 5, paddingBottom: () => 5 } },
+      { columns: [{ width: '*', text: '' }, { width: 220, table: { widths: ['*', 80], body: [
+        ['Данъчна основа', { text: money(inv.status === 'draft' ? items.reduce((t, x) => t + Number(x.amount), 0) : inv.total) + ' €', alignment: 'right' }],
+        ['ДДС 0%', { text: '0,00 €', alignment: 'right' }],
+        [{ text: 'СУМА ЗА ПЛАЩАНЕ', bold: true }, { text: money(inv.status === 'draft' ? items.reduce((t, x) => t + Number(x.amount), 0) : inv.total) + ' €', bold: true, fontSize: 12, alignment: 'right' }]] },
+        layout: { hLineWidth: (i, n) => (i === n.table.body.length - 1 ? 1 : 0), vLineWidth: () => 0, paddingTop: () => 4, paddingBottom: () => 4 } }], margin: [0, 10, 0, 0] },
+      { text: 'Основание за неначисляване на ДДС: чл. 113, ал. 9 от ЗДДС — доставчикът не е регистриран по ЗДДС.', fontSize: 8.5, margin: [0, 14, 0, 0] },
+      { columns: [
+        { stack: [{ text: 'НАЧИН НА ПЛАЩАНЕ', style: 'kl' }, { text: PAY_METHOD[inv.payment_method] || 'Банков превод', margin: [0, 3, 0, 0] },
+          ...(inv.payment_method !== 'cash' && S.iban ? [{ text: `IBAN: ${S.iban}${S.bic ? ' · BIC: ' + S.bic : ''}${S.bank ? ' · ' + S.bank : ''}`, margin: [0, 2, 0, 0] }] : [])] },
+        { stack: [{ text: 'СРОК ЗА ПЛАЩАНЕ', style: 'kl' }, { text: inv.due_on ? fmtD(inv.due_on) : '—', margin: [0, 3, 0, 0] }] }], margin: [0, 14, 0, 0] },
+      ...(inv.note ? [{ text: inv.note, margin: [0, 10, 0, 0] }] : []),
+      { columns: [{ stack: [{ text: 'ПОЛУЧАТЕЛ', style: 'kl' }, { text: '\n\n.................................' }] },
+        { stack: [{ text: 'СЪСТАВИЛ', style: 'kl' }, { text: S.mol || '', margin: [0, 3, 0, 0] }, { text: '\n.................................' }] }], margin: [0, 36, 0, 0] },
+      ...(inv.status === 'cancelled' ? [{ text: `Анулирана: ${inv.cancel_reason || ''}`, color: RP.accent, margin: [0, 16, 0, 0] }] : []),
+    ],
+    defaultStyle: { font: 'Roboto', fontSize: 9, color: RP.ink, lineHeight: 1.2 },
+    styles: { kl: { fontSize: 6.5, bold: true, color: RP.muted, characterSpacing: 0.6 }, th: { fontSize: 7, bold: true, color: RP.muted } },
+  };
+  pdfMake.createPdf(doc).download(`faktura-${invNo(inv.number)}.pdf`);
+}
 
 /* ======================= Каса — where all the money is ======================= */
 let kasaFilter = '';
