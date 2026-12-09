@@ -713,6 +713,10 @@
   .clock-act { display: flex; gap: 8px; flex-wrap: wrap; }
   .clock-act .btn { flex: 1 1 140px; min-height: 52px; font-size: 16px; }
   .clock-done { color: var(--ok); font-weight: 700; margin: 0; }
+  .clock-hint { flex-basis: 100%; margin: 2px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+  .ct-pics { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 4px 11px; }
+  .ct-pic { display: block; width: 120px; text-decoration: none; color: var(--muted); font-size: 11px; }
+  .ct-pic img { display: block; width: 120px; height: 90px; object-fit: cover; border: 1px solid var(--rule); }
   .clock-team { margin-top: 10px; display: grid; gap: 6px; font-size: 13px; }
   .clock-team .ct-row { display: flex; align-items: center; gap: 8px; border-left: 3px solid var(--rule); padding-left: 8px; }
   .clock-team .ct-txt { display: flex; flex-direction: column; flex: 1; min-width: 0; }
@@ -1541,7 +1545,7 @@
         </div>
       </button>
       <button class="btn secondary" id="logout-btn">Изход</button>
-      <div class="version">v0.61 — ръчно отбелязване на изпълнено</div>
+      <div class="version">v0.62 — снимка при пристигане и тръгване</div>
     </div>
   </aside>
 
@@ -2075,7 +2079,7 @@ import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js
    Config — the publishable key is safe to ship in the browser;
    all data access is protected by Row Level Security in Supabase.
 ------------------------------------------------------------------ */
-const ICO = {"plus": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 5v14M5 12h14\"/></svg>", "ring": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"5.5\"/></svg>", "pause": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M9.5 6.5v11M14.5 6.5v11\"/></svg>", "crown": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 18h16M5 15l-1.5-8 5 3.5L12 5l3.5 5.5 5-3.5L19 15z\"/></svg>", "compass": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"M15.5 8.5l-2 5-5 2 2-5z\"/></svg>", "broom": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M19 4l-6.5 6.5M9.5 11.5l3 3M7.5 12.5c-2 1.5-3 4-3 7h4.5l1-2 1 2h2.5c.5-2.5-.5-5-2.5-6.5\"/></svg>", "chart": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 20h16M7 16v-4M12 16V7M17 16v-6\"/></svg>", "user": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"8.5\" r=\"3.5\"/><path d=\"M5 20c.6-3.6 3.4-5.5 7-5.5s6.4 1.9 7 5.5\"/></svg>", "home": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 10.5L12 4l8 6.5V20h-5.5v-5.5h-5V20H4z\"/></svg>", "office": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M6 20V4h12v16M4 20h16M9.5 8h1M13.5 8h1M9.5 11.5h1M13.5 11.5h1M11 20v-4h2v4\"/></svg>", "shop": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4.5 9.5L6 5h12l1.5 4.5M4.5 9.5h15M4.5 9.5c0 1.5 1.2 2.5 2.5 2.5s2.5-1 2.5-2.5c0 1.5 1.2 2.5 2.5 2.5s2.5-1 2.5-2.5c0 1.5 1.2 2.5 2.5 2.5s2.5-1 2.5-2.5M6 12v8h12v-8M10 20v-4h4v4\"/></svg>", "blocks": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M3.5 20V9l6-3v14M9.5 20V4h11v16M3 20h18M13 8h1M17 8h1M13 11.5h1M17 11.5h1M13 15h1M17 15h1\"/></svg>", "venue": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M3.5 20h17M4.5 9.5h15M12 4l8 5.5H4zM7 9.5v8M12 9.5v8M17 9.5v8\"/></svg>", "pin": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 20.5s6.5-5.6 6.5-11a6.5 6.5 0 0 0-13 0c0 5.4 6.5 11 6.5 11z\"/><circle cx=\"12\" cy=\"9.5\" r=\"2.3\"/></svg>", "phone": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M6 4h3l1.5 4-2 1.3a10 10 0 0 0 6.2 6.2l1.3-2 4 1.5v3a2 2 0 0 1-2 2A15 15 0 0 1 4 6a2 2 0 0 1 2-2z\"/></svg>", "chat": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M20 11.5a7.5 7.5 0 0 1-10.9 6.7L4.5 19.5l1.3-4.3A7.5 7.5 0 1 1 20 11.5z\"/></svg>", "mail": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 6h16v12H4zM4.5 6.5l7.5 6 7.5-6\"/></svg>", "alert": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 4l9 16H3zM12 10v4.5M12 17.2v.3\"/></svg>", "map": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M9 5L4 7v12l5-2 6 2 5-2V5l-5 2zM9 5v12M15 7v12\"/></svg>", "code": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M8.5 7.5L4 12l4.5 4.5M15.5 7.5L20 12l-4.5 4.5M13.5 5.5l-3 13\"/></svg>", "pencil": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4.5 19.5l1-4L15.5 5.5l3 3-10 10zM13.5 7.5l3 3\"/></svg>", "trash": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4.5 7h15M10 4h4M6.5 7l1 13h9l1-13M10 10.5v6M14 10.5v6\"/></svg>", "repeat": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M16.5 3.5l3 3-3 3M4.5 11.5V10a3.5 3.5 0 0 1 3.5-3.5h11.5M7.5 20.5l-3-3 3-3M19.5 12.5V14a3.5 3.5 0 0 1-3.5 3.5H4.5\"/></svg>", "star": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 4.5l2.3 4.7 5.2.7-3.8 3.6.9 5.1L12 16.2l-4.6 2.4.9-5.1-3.8-3.6 5.2-.7z\"/></svg>", "back": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M9.5 7L4.5 12l5 5M5 12h14.5\"/></svg>", "ext": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M9 5H5v14h14v-4M13 4h7v7M20 4l-9 9\"/></svg>", "check": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M5 12.5l4.5 4.5L19 7.5\"/></svg>", "x": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M6.5 6.5l11 11M17.5 6.5l-11 11\"/></svg>", "users": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"9\" cy=\"9\" r=\"3\"/><path d=\"M3.5 19c.5-3 2.6-4.5 5.5-4.5s5 1.5 5.5 4.5M15.5 6.2a3 3 0 0 1 0 5.6M17 14.7c2 .5 3.2 2 3.5 4.3\"/></svg>", "tooth": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M8 4.5c-2.5 0-4 1.8-4 4.3 0 2.2 1 3.4 1.6 5.2.6 1.9.8 5.5 2.4 5.5 1.7 0 1.5-4.5 4-4.5s2.3 4.5 4 4.5c1.6 0 1.8-3.6 2.4-5.5.6-1.8 1.6-3 1.6-5.2 0-2.5-1.5-4.3-4-4.3-1.6 0-2.5.8-4 .8s-2.4-.8-4-.8z\"/></svg>", "scissors": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"6.5\" cy=\"7\" r=\"2.5\"/><circle cx=\"6.5\" cy=\"17\" r=\"2.5\"/><path d=\"M8.6 8.4L20 17M8.6 15.6L20 7\"/></svg>", "polish": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M10 3.5h4v5h-4zM8 8.5h8l1 2.5v9.5H7V11zM7 14h10\"/></svg>", "flat": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M5 20V4h14v16M3.5 20h17M8.5 7.5h2.5v2.5H8.5zM13 7.5h2.5v2.5H13zM8.5 12.5h2.5V15H8.5zM13 12.5h2.5V15H13zM10.5 20v-2.5h3V20\"/></svg>"};
+const ICO = {"plus": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 5v14M5 12h14\"/></svg>", "ring": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"5.5\"/></svg>", "pause": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M9.5 6.5v11M14.5 6.5v11\"/></svg>", "crown": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 18h16M5 15l-1.5-8 5 3.5L12 5l3.5 5.5 5-3.5L19 15z\"/></svg>", "compass": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"M15.5 8.5l-2 5-5 2 2-5z\"/></svg>", "broom": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M19 4l-6.5 6.5M9.5 11.5l3 3M7.5 12.5c-2 1.5-3 4-3 7h4.5l1-2 1 2h2.5c.5-2.5-.5-5-2.5-6.5\"/></svg>", "chart": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 20h16M7 16v-4M12 16V7M17 16v-6\"/></svg>", "user": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"8.5\" r=\"3.5\"/><path d=\"M5 20c.6-3.6 3.4-5.5 7-5.5s6.4 1.9 7 5.5\"/></svg>", "home": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 10.5L12 4l8 6.5V20h-5.5v-5.5h-5V20H4z\"/></svg>", "office": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M6 20V4h12v16M4 20h16M9.5 8h1M13.5 8h1M9.5 11.5h1M13.5 11.5h1M11 20v-4h2v4\"/></svg>", "shop": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4.5 9.5L6 5h12l1.5 4.5M4.5 9.5h15M4.5 9.5c0 1.5 1.2 2.5 2.5 2.5s2.5-1 2.5-2.5c0 1.5 1.2 2.5 2.5 2.5s2.5-1 2.5-2.5c0 1.5 1.2 2.5 2.5 2.5s2.5-1 2.5-2.5M6 12v8h12v-8M10 20v-4h4v4\"/></svg>", "blocks": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M3.5 20V9l6-3v14M9.5 20V4h11v16M3 20h18M13 8h1M17 8h1M13 11.5h1M17 11.5h1M13 15h1M17 15h1\"/></svg>", "venue": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M3.5 20h17M4.5 9.5h15M12 4l8 5.5H4zM7 9.5v8M12 9.5v8M17 9.5v8\"/></svg>", "pin": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 20.5s6.5-5.6 6.5-11a6.5 6.5 0 0 0-13 0c0 5.4 6.5 11 6.5 11z\"/><circle cx=\"12\" cy=\"9.5\" r=\"2.3\"/></svg>", "phone": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M6 4h3l1.5 4-2 1.3a10 10 0 0 0 6.2 6.2l1.3-2 4 1.5v3a2 2 0 0 1-2 2A15 15 0 0 1 4 6a2 2 0 0 1 2-2z\"/></svg>", "chat": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M20 11.5a7.5 7.5 0 0 1-10.9 6.7L4.5 19.5l1.3-4.3A7.5 7.5 0 1 1 20 11.5z\"/></svg>", "mail": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 6h16v12H4zM4.5 6.5l7.5 6 7.5-6\"/></svg>", "alert": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 4l9 16H3zM12 10v4.5M12 17.2v.3\"/></svg>", "map": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M9 5L4 7v12l5-2 6 2 5-2V5l-5 2zM9 5v12M15 7v12\"/></svg>", "code": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M8.5 7.5L4 12l4.5 4.5M15.5 7.5L20 12l-4.5 4.5M13.5 5.5l-3 13\"/></svg>", "pencil": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4.5 19.5l1-4L15.5 5.5l3 3-10 10zM13.5 7.5l3 3\"/></svg>", "trash": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4.5 7h15M10 4h4M6.5 7l1 13h9l1-13M10 10.5v6M14 10.5v6\"/></svg>", "repeat": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M16.5 3.5l3 3-3 3M4.5 11.5V10a3.5 3.5 0 0 1 3.5-3.5h11.5M7.5 20.5l-3-3 3-3M19.5 12.5V14a3.5 3.5 0 0 1-3.5 3.5H4.5\"/></svg>", "star": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 4.5l2.3 4.7 5.2.7-3.8 3.6.9 5.1L12 16.2l-4.6 2.4.9-5.1-3.8-3.6 5.2-.7z\"/></svg>", "back": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M9.5 7L4.5 12l5 5M5 12h14.5\"/></svg>", "ext": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M9 5H5v14h14v-4M13 4h7v7M20 4l-9 9\"/></svg>", "check": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M5 12.5l4.5 4.5L19 7.5\"/></svg>", "x": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M6.5 6.5l11 11M17.5 6.5l-11 11\"/></svg>", "users": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"9\" cy=\"9\" r=\"3\"/><path d=\"M3.5 19c.5-3 2.6-4.5 5.5-4.5s5 1.5 5.5 4.5M15.5 6.2a3 3 0 0 1 0 5.6M17 14.7c2 .5 3.2 2 3.5 4.3\"/></svg>", "tooth": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M8 4.5c-2.5 0-4 1.8-4 4.3 0 2.2 1 3.4 1.6 5.2.6 1.9.8 5.5 2.4 5.5 1.7 0 1.5-4.5 4-4.5s2.3 4.5 4 4.5c1.6 0 1.8-3.6 2.4-5.5.6-1.8 1.6-3 1.6-5.2 0-2.5-1.5-4.3-4-4.3-1.6 0-2.5.8-4 .8s-2.4-.8-4-.8z\"/></svg>", "scissors": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"6.5\" cy=\"7\" r=\"2.5\"/><circle cx=\"6.5\" cy=\"17\" r=\"2.5\"/><path d=\"M8.6 8.4L20 17M8.6 15.6L20 7\"/></svg>", "polish": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M10 3.5h4v5h-4zM8 8.5h8l1 2.5v9.5H7V11zM7 14h10\"/></svg>", "camera": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 8h3.5L9 5.5h6L16.5 8H20v11H4z\"/><circle cx=\"12\" cy=\"13\" r=\"3.5\"/></svg>", "flat": "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M5 20V4h14v16M3.5 20h17M8.5 7.5h2.5v2.5H8.5zM13 7.5h2.5v2.5H13zM8.5 12.5h2.5V15H8.5zM13 12.5h2.5V15H13zM10.5 20v-2.5h3V20\"/></svg>"};
 const ic = (n) => ICO[n] || '';
 const sdot = (k) => `<span class="sdot ${k}" aria-hidden="true"></span>`;
 const SUPABASE_URL = 'https://dyshtvanqgkhwxzjkxve.supabase.co';
@@ -3380,6 +3384,48 @@ async function fetchLogs(eventIds, from, to, userId) {
   if (userId) q = q.eq('user_id', userId);
   const { data } = await q; return data || [];
 }
+/* Photo at arrival and when leaving: straight from the camera (capture), never older than a few minutes */
+const PHOTO_STEPS = { arrived_at: 'arrived_photo', left_at: 'left_photo' };
+const PHOTO_HINT = {
+  arrived_at: 'Бутонът отваря камерата. Снимайте входа на обекта или първото помещение отвътре, така че да се вижда къде сте. Снимката отива при управлението като доказателство, че сте пристигнали. Снимка от галерията не може да се избере.',
+  left_at: 'Бутонът отваря камерата. Снимайте почистеното помещение или входа на излизане. Снимката отива при управлението като доказателство кога сте тръгнали.',
+};
+function pickPhoto() {          // must be called directly from the tap, before any await
+  return new Promise((resolve) => {
+    const inp = document.createElement('input');
+    inp.type = 'file'; inp.accept = 'image/*'; inp.setAttribute('capture', 'environment');
+    inp.style.display = 'none'; document.body.appendChild(inp);
+    let done = false;
+    const finish = (f) => { if (done) return; done = true; inp.remove(); resolve(f); };
+    inp.addEventListener('change', () => finish(inp.files?.[0] || null));
+    inp.addEventListener('cancel', () => finish(null));
+    window.addEventListener('focus', () => setTimeout(() => finish(inp.files?.[0] || null), 1500), { once: true });
+    inp.click();
+  });
+}
+async function shrinkPhoto(file) {
+  try {
+    const bmp = await createImageBitmap(file);
+    const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    return await new Promise((r) => c.toBlob((b) => r(b || file), 'image/jpeg', 0.82));
+  } catch { return file; }
+}
+async function uploadClockPhoto(file, evId, occIso, step) {
+  if (Date.now() - (file.lastModified || Date.now()) > 10 * 60e3) throw new Error('Снимката трябва да е направена сега с камерата, не по-стара.');
+  const blob = await shrinkPhoto(file);
+  const path = `${currentUserId}/${evId}/${new Date(occIso).getTime()}-${step === 'arrived_at' ? 'arrived' : 'left'}-${Date.now()}.jpg`;
+  const { error } = await supabase.storage.from('cleaning-photos').upload(path, blob, { contentType: 'image/jpeg', upsert: false });
+  if (error) throw error;
+  return path;
+}
+async function photoUrls(paths) {
+  const list = paths.filter(Boolean); if (!list.length) return {};
+  const { data } = await supabase.storage.from('cleaning-photos').createSignedUrls(list, 3600);
+  return Object.fromEntries((data || []).filter((x) => x.signedUrl).map((x) => [x.path, x.signedUrl]));
+}
+
 function clockHTML(occ, log) {
   const done = !!log?.left_at, paused = isPaused(log);
   const next = CLOCK_STEPS.find(([k]) => !log?.[k]);
@@ -3389,7 +3435,8 @@ function clockHTML(occ, log) {
   else if (done) actions = `<p class="clock-done">${ic('check')} Готово · работа ${minText(workedMin(log))}</p>`;
   else if (paused) actions = `<button class="btn" type="button" data-clk="resume"><span class="label">Продължи</span></button>`;
   else {
-    actions = `<button class="btn" type="button" data-clk="${next[0]}"><span class="label">${next[1]}</span></button>`;
+    actions = `<button class="btn" type="button" data-clk="${next[0]}">${PHOTO_STEPS[next[0]] ? ic('camera') + ' ' : ''}<span class="label">${next[1]}</span></button>`;
+    if (PHOTO_HINT[next[0]]) actions += `<p class="clock-hint">${PHOTO_HINT[next[0]]}</p>`;
     if (log?.started_at && !log?.finished_at) actions += `<button class="btn secondary" type="button" data-clk="pause"><span class="label">Пауза</span></button>`;
   }
   if (!done && canMarkDone() && occ.s <= new Date()) actions += `<button class="btn secondary" type="button" data-mark="${currentUserId}"><span class="label">${ic('check')} Изпълнено</span></button>`;
@@ -3402,10 +3449,12 @@ function clockHTML(occ, log) {
     <div class="clock-act">${actions}</div>
   </div>`;
 }
-async function clockAct(evId, occIso, act, log) {
+async function clockAct(evId, occIso, act, log, photo) {
   const now = new Date().toISOString();
   const row = { event_id: evId, occ_start: occIso, user_id: currentUserId, updated_at: now, pauses: log?.pauses || [] };
   for (const [k] of CLOCK_STEPS) if (log?.[k]) row[k] = log[k];
+  for (const f of Object.values(PHOTO_STEPS)) if (log?.[f]) row[f] = log[f];
+  if (photo) row[PHOTO_STEPS[act]] = photo;
   if (act === 'pause') row.pauses = [...row.pauses, { from: now }];
   else if (act === 'resume') row.pauses = row.pauses.map((p, i, a) => (i === a.length - 1 && !p.to ? { ...p, to: now } : p));
   else {
@@ -3454,8 +3503,16 @@ function wireClock(box, occs, logs, rerender) {
   box.querySelectorAll('.clock [data-clk]').forEach((b) => b.addEventListener('click', async () => {
     const c = b.closest('.clock'), occ = occs.find((o) => o.r.id === c.dataset.ev && o.s.toISOString() === c.dataset.occ);
     const log = logs.find((l) => l.event_id === c.dataset.ev && new Date(l.occ_start).getTime() === occ.s.getTime());
-    busy(b, true, '…');
-    const saved = await clockAct(c.dataset.ev, c.dataset.occ, b.dataset.clk, log);
+    const act = b.dataset.clk;
+    let photo = null;
+    if (PHOTO_STEPS[act]) {
+      const file = await pickPhoto();            // opens the camera right away
+      if (!file) return toast('Без снимка не се отбелязва. Натиснете отново и снимайте.');
+      busy(b, true, 'Изпращане на снимката…');
+      try { photo = await uploadClockPhoto(file, c.dataset.ev, c.dataset.occ, act); }
+      catch (err) { busy(b, false); return toast(err.message || authMessage(err)); }
+    } else busy(b, true, '…');
+    const saved = await clockAct(c.dataset.ev, c.dataset.occ, act, log, photo);
     busy(b, false);
     if (saved) rerender();
   }));
@@ -3484,8 +3541,10 @@ async function renderEvClock(r, start, end, ids) {
   if (!mine && !boss) return;
   const logs = await fetchLogs([r.id], new Date(start.getTime() - 60000), new Date(start.getTime() + 60000), boss ? null : currentUserId);
   const occ = { r, s: start, e: end };
+  const urls = boss ? await photoUrls(logs.flatMap((l) => [l.arrived_photo, l.left_photo])) : {};
+  const pics = (l) => (l ? [['arrived_photo', 'пристигане'], ['left_photo', 'тръгване']].filter(([f]) => urls[l[f]]).map(([f, t]) => `<a class="ct-pic" href="${urls[l[f]]}" target="_blank" rel="noopener"><img src="${urls[l[f]]}" alt="Снимка при ${t}"><span>${t} ${hhmm(l[f === 'arrived_photo' ? 'arrived_at' : 'left_at'])}</span></a>`).join('') : '');
   let html = '';
-  if (mine) html += clockHTML(occ, logs.find((l) => l.user_id === currentUserId));
+  if (mine) { const ml = logs.find((l) => l.user_id === currentUserId); html += clockHTML(occ, ml); if (boss && pics(ml)) html += `<div class="ct-pics">${pics(ml)}</div>`; }
   if (boss) {
     const others = ids.filter((u) => u !== currentUserId || !mine);
     const can = canMarkDone(), past = start <= new Date();
@@ -3493,7 +3552,8 @@ async function renderEvClock(r, start, end, ids) {
     if (others.length) html += `<div class="clock-team">${others.map((u) => { const l = logs.find((x) => x.user_id === u);
       return `<div class="ct-row"><div class="ct-txt"><b>${esc(personName(u))}</b><span>${l ? CLOCK_STEPS.map(([k]) => `${CLOCK_SHORT[k]} ${hhmm(l[k])}`).join(' · ') + (l.started_at ? ` · работа ${minText(workedMin(l))}` : '') + (l.marked_by ? ` · отбелязано ръчно от ${esc(l.marked_by === currentUserId ? 'вас' : personName(l.marked_by))}` : '') : 'още няма отбелязване'}</span></div>
         ${can && past && !l?.left_at ? `<button class="btn sm" type="button" data-mark="${u}"><span class="label">${ic('check')} Изпълнено</span></button>` : ''}
-        ${can && l ? `<button class="sq-btn sm" type="button" data-clear="${l.id}" title="Изчисти отбелязването" aria-label="Изчисти отбелязването">${ic('trash')}</button>` : ''}</div>`; }).join('')}
+        ${can && l ? `<button class="sq-btn sm" type="button" data-clear="${l.id}" title="Изчисти отбелязването" aria-label="Изчисти отбелязването">${ic('trash')}</button>` : ''}</div>
+        ${pics(l) ? `<div class="ct-pics">${pics(l)}</div>` : ''}`; }).join('')}
       ${can && past && notDone.length > 1 ? `<button class="btn secondary" type="button" data-mark="all" data-ids='${JSON.stringify(notDone)}'><span class="label">${ic('check')} Изпълнено за всички</span></button>` : ''}</div>`;
   }
   box.innerHTML = html;
