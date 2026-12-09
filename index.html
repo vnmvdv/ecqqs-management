@@ -702,6 +702,21 @@
   .cal-hop .lbl { writing-mode: vertical-rl; transform: rotate(180deg); letter-spacing: .06em; text-transform: uppercase; font-size: 10px; }
   .cal-hop.next .lbl { transform: none; }
   .cal-hop.on { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+  .clock-card { margin-bottom: 16px; }
+  .clock { border: 1px solid var(--rule); padding: 12px 14px; margin-top: 10px; background: var(--paper); }
+  .clock-head { font-size: 15px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .clock-loc { display: block; font-size: 13px; margin-top: 3px; }
+  .clock-times { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 10px 0; font-family: var(--font-mono, monospace); font-size: 14px; }
+  .clock-times span { border: 1px solid var(--rule); padding: 6px 4px; text-align: center; color: var(--muted); }
+  .clock-times span.on { color: var(--ink); border-color: var(--ink); }
+  .clock-times small { display: block; font-family: var(--font-ui); font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .clock-act { display: flex; gap: 8px; flex-wrap: wrap; }
+  .clock-act .btn { flex: 1 1 140px; min-height: 52px; font-size: 16px; }
+  .clock-done { color: var(--ok); font-weight: 700; margin: 0; }
+  .clock-team { margin-top: 10px; display: grid; gap: 6px; font-size: 13px; }
+  .clock-team div { display: flex; flex-direction: column; border-left: 3px solid var(--rule); padding-left: 8px; }
+  .clock-team span { color: var(--muted); }
+  .badge.ok { border-color: var(--ok); color: var(--ok); } .badge.warn { border-color: var(--warn); color: var(--warn); }
   .kasa-old { margin-top: 14px; }
   .kasa-old summary { cursor: pointer; font-size: 13px; color: var(--muted); padding: 6px 0; }
   .kasa-row.old { opacity: .6; }
@@ -1524,7 +1539,7 @@
         </div>
       </button>
       <button class="btn secondary" id="logout-btn">Изход</button>
-      <div class="version">v0.59 — влачене през седмиците като в Google</div>
+      <div class="version">v0.60 — бутони пристигане / начало / край</div>
     </div>
   </aside>
 
@@ -1532,6 +1547,7 @@
     <!-- Dashboard -->
     <section class="sec" id="sec-dashboard">
       <header><h1>Табло</h1></header>
+      <div class="card clock-card" id="my-cleanings" hidden></div>
       <div class="grid">
         <div class="card">
           <h2>Добре дошли</h2>
@@ -1760,6 +1776,7 @@
     <div class="ev-v-when" id="ev-v-when">—</div>
     <div class="ev-v-rep" id="ev-v-rep" hidden></div>
     <dl class="pf-dl ev-v-dl" id="ev-v-dl"></dl>
+    <div id="ev-v-clock"></div>
     <div id="ev-v-alert" role="alert"></div>
     <div class="actions" id="ev-v-actions">
       <button class="btn secondary" id="ev-v-edit"><span class="label"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 19.5l1-4L15.5 5.5l3 3-10 10zM13.5 7.5l3 3"/></svg> Редактирай</span></button>
@@ -2418,6 +2435,7 @@ function go(id) {
   if (id === 'calendar') showCalendar();
   if (id === 'clients') loadClients();
   if (id === 'finances') loadFinances();
+  if (id === 'dashboard') loadMyCleanings();
   if (id === 'requests') loadRequests();
   window.scrollTo({ top: 0 });
 }
@@ -3311,6 +3329,7 @@ function openEventView(fcEvent) {
   });
   $('ev-v-rec-note')?.remove();
   if (r.property_id && r.recurrence && canManageCal()) $('ev-v-dl').insertAdjacentHTML('afterend', '<p class="note" id="ev-v-rec-note">Това е графикът на обект. Часове, дни и хора се променят от обекта; тук можете да изтриете отделно почистване.</p>');
+  renderEvClock(r, start, end, ids);
   const manage = canManageCal();
   $('ev-v-actions').hidden = !manage;
   $('ev-v-delrec').hidden = true;
@@ -3336,6 +3355,110 @@ $('ev-v-del-one').addEventListener('click', async () => {
   if (error) return setAlert('ev-v-alert', 'error', authMessage(error));
   $('dlg-evview').close(); toast('Повторението е изтрито.'); calendar?.refetchEvents();
 });
+/* ======================= Clock: arrived / started / pause / finished / left =======================
+   Everybody assigned to a cleaning gets the buttons for it on the day (Табло and the calendar). */
+const CLOCK_STEPS = [['arrived_at', 'Пристигнах'], ['started_at', 'Започнах'], ['finished_at', 'Приключих'], ['left_at', 'Тръгнах']];
+const CLOCK_SHORT = { arrived_at: 'пристигане', started_at: 'начало', finished_at: 'край', left_at: 'тръгване' };
+// the buttons work from 2 hours before the start until the end of the next day
+const clockOpen = (s, e) => { const n = Date.now(); return n >= s - 2 * 3600e3 && n <= endOfDay(addDays(e, 1)).getTime(); };
+function endOfDay(d) { const x = new Date(d); x.setHours(23, 59, 59, 999); return x; }
+const hhmm = (t) => (t ? new Date(t).toLocaleTimeString('bg-BG', { hour: '2-digit', minute: '2-digit' }) : '—');
+const isPaused = (log) => { const p = log?.pauses || []; return p.length && !p[p.length - 1].to; };
+function workedMin(log) {
+  if (!log?.started_at) return 0;
+  const end = log.finished_at ? new Date(log.finished_at) : new Date();
+  let m = (end - new Date(log.started_at)) / 60000;
+  for (const p of log.pauses || []) m -= ((p.to ? new Date(p.to) : end) - new Date(p.from)) / 60000;
+  return Math.max(0, Math.round(m));
+}
+const minText = (m) => (m >= 60 ? `${Math.floor(m / 60)} ч ${m % 60 ? (m % 60) + ' мин' : ''}` : `${m} мин`).trim();
+async function fetchLogs(eventIds, from, to, userId) {
+  if (!eventIds.length) return [];
+  let q = supabase.from('cleaning_logs').select('*').in('event_id', eventIds).gte('occ_start', from.toISOString()).lte('occ_start', to.toISOString());
+  if (userId) q = q.eq('user_id', userId);
+  const { data } = await q; return data || [];
+}
+function clockHTML(occ, log) {
+  const done = !!log?.left_at, paused = isPaused(log);
+  const next = CLOCK_STEPS.find(([k]) => !log?.[k]);
+  const times = CLOCK_STEPS.map(([k, l]) => `<span class="${log?.[k] ? 'on' : ''}"><small>${CLOCK_SHORT[k]}</small>${hhmm(log?.[k])}</span>`).join('');
+  let actions = '';
+  if (!clockOpen(occ.s, occ.e)) actions = `<p class="note">Бутоните се отключват 2 часа преди началото.</p>`;
+  else if (done) actions = `<p class="clock-done">${ic('check')} Готово · работа ${minText(workedMin(log))}</p>`;
+  else if (paused) actions = `<button class="btn" type="button" data-clk="resume">Продължи</button>`;
+  else {
+    actions = `<button class="btn" type="button" data-clk="${next[0]}">${next[1]}</button>`;
+    if (log?.started_at && !log?.finished_at) actions += `<button class="btn secondary" type="button" data-clk="pause">Пауза</button>`;
+  }
+  const status = paused ? '<span class="badge warn">пауза</span>' : log?.started_at && !log?.finished_at ? `<span class="badge ok">тече · ${minText(workedMin(log))}</span>` : '';
+  return `<div class="clock" data-ev="${occ.r.id}" data-occ="${occ.s.toISOString()}">
+    <div class="clock-head"><b>${fmtTime(occ.s)}–${fmtTime(occ.e)}</b> · ${esc(occ.r.title.replace(/^Почистване — /, ''))} ${status}</div>
+    ${occ.r.location ? `<a class="clock-loc" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(occ.r.location)}" target="_blank" rel="noopener">${esc(occ.r.location)} ↗</a>` : ''}
+    <div class="clock-times">${times}</div>
+    <div class="clock-act">${actions}</div>
+  </div>`;
+}
+async function clockAct(evId, occIso, act, log) {
+  const now = new Date().toISOString();
+  const row = { event_id: evId, occ_start: occIso, user_id: currentUserId, updated_at: now, pauses: log?.pauses || [] };
+  for (const [k] of CLOCK_STEPS) if (log?.[k]) row[k] = log[k];
+  if (act === 'pause') row.pauses = [...row.pauses, { from: now }];
+  else if (act === 'resume') row.pauses = row.pauses.map((p, i, a) => (i === a.length - 1 && !p.to ? { ...p, to: now } : p));
+  else {
+    row[act] = now;
+    if (act === 'finished_at' && isPaused(log)) row.pauses = row.pauses.map((p, i, a) => (i === a.length - 1 && !p.to ? { ...p, to: now } : p));
+  }
+  const { data, error } = await supabase.from('cleaning_logs').upsert(row, { onConflict: 'event_id,occ_start,user_id' }).select().single();
+  if (error) { toast(authMessage(error)); return null; }
+  const word = { arrived_at: 'Пристигане', started_at: 'Начало', finished_at: 'Край', left_at: 'Тръгване', pause: 'Пауза', resume: 'Продължаване' }[act];
+  toast(`${word} — ${hhmm(now)}`);
+  return data;
+}
+function wireClock(box, occs, logs, rerender) {
+  box.querySelectorAll('.clock [data-clk]').forEach((b) => b.addEventListener('click', async () => {
+    const c = b.closest('.clock'), occ = occs.find((o) => o.r.id === c.dataset.ev && o.s.toISOString() === c.dataset.occ);
+    const log = logs.find((l) => l.event_id === c.dataset.ev && new Date(l.occ_start).getTime() === occ.s.getTime());
+    busy(b, true, '…');
+    const saved = await clockAct(c.dataset.ev, c.dataset.occ, b.dataset.clk, log);
+    busy(b, false);
+    if (saved) rerender();
+  }));
+}
+// Табло: my cleanings today (and any from yesterday that I haven't closed)
+async function loadMyCleanings() {
+  const box = $('my-cleanings'); if (!box || !currentUserId) return;
+  await waitFor(() => window.rrule).catch(() => {});
+  const { data: evs } = await supabase.from('events').select('id,title,location,start_at,end_at,all_day,recurrence,exdates,property_id,event_assignees!inner(user_id)').eq('event_assignees.user_id', currentUserId);
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const from = addDays(today, -1), to = endOfDay(today);
+  const occs = expandEvents(evs || [], to).filter((b) => b.s >= from && b.s <= to);
+  const logs = await fetchLogs([...new Set(occs.map((o) => o.r.id))], from, to, currentUserId);
+  const logOf = (o) => logs.find((l) => l.event_id === o.r.id && new Date(l.occ_start).getTime() === o.s.getTime());
+  const list = occs.filter((o) => o.s >= today || (logOf(o) && !logOf(o).left_at)).sort((a, b) => a.s - b.s);
+  box.hidden = !list.length;
+  if (!list.length) return;
+  box.innerHTML = `<h2>Моите почиствания днес</h2>${list.map((o) => clockHTML(o, logs.find((l) => l.event_id === o.r.id && new Date(l.occ_start).getTime() === o.s.getTime()))).join('')}`;
+  wireClock(box, list, logs, loadMyCleanings);
+}
+// calendar → open a cleaning: my buttons, and for owners / managers everyone's times
+async function renderEvClock(r, start, end, ids) {
+  const box = $('ev-v-clock'); box.innerHTML = '';
+  if (r.all_day || !ids.length) return;
+  const mine = ids.includes(currentUserId), boss = ['owner', 'manager', 'accountant'].includes(me?.role);
+  if (!mine && !boss) return;
+  const logs = await fetchLogs([r.id], new Date(start.getTime() - 60000), new Date(start.getTime() + 60000), boss ? null : currentUserId);
+  const occ = { r, s: start, e: end };
+  let html = '';
+  if (mine) html += clockHTML(occ, logs.find((l) => l.user_id === currentUserId));
+  if (boss) {
+    const others = ids.filter((u) => u !== currentUserId || !mine);
+    if (others.length) html += `<div class="clock-team">${others.map((u) => { const l = logs.find((x) => x.user_id === u);
+      return `<div><b>${esc(personName(u))}</b><span>${l ? CLOCK_STEPS.map(([k]) => `${CLOCK_SHORT[k]} ${hhmm(l[k])}`).join(' · ') + (l.started_at ? ` · работа ${minText(workedMin(l))}` : '') : 'още няма отбелязване'}</span></div>`; }).join('')}</div>`;
+  }
+  box.innerHTML = html;
+  wireClock(box, [occ], logs, () => renderEvClock(r, start, end, ids));
+}
+
 async function deleteEvent(id) {
   const { error } = await supabase.from('events').delete().eq('id', id);
   if (error) return setAlert('ev-v-alert', 'error', authMessage(error));
