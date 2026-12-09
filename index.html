@@ -732,18 +732,22 @@
   .cl-form .bill, .bill-form .bill { display: grid; gap: 12px; margin-top: 12px; }
   .bill-form { display: grid; gap: 12px; }
   .c-inv { min-width: 130px; cursor: pointer; } .c-inv .link-btn + .inv-switch { margin-top: 6px; } .c-inv .c-inv-who { font-size: 12px; margin-bottom: 6px; } .c-inv .link-btn { display: block; margin-top: 4px; font-size: 12px; }
-  .inv-switch.sm { gap: 8px; } .inv-switch.sm .sw { width: 34px; height: 20px; } .inv-switch.sm .sw::after { width: 12px; height: 12px; top: 2px; left: 2px; }
-  .inv-switch.sm input:checked + .sw::after { transform: translateX(14px); }
+  .inv-switch.sm { gap: 8px; } .inv-switch.sm .sw { width: 48px; height: 24px; } .inv-switch.sm .sw::after { width: 14px; height: 14px; top: 3px; left: 3px; }
+  .inv-switch.sm input:checked + .sw::after { transform: translateX(24px); } .inv-switch.sm .sw::before { font-size: 9px; right: 6px; } .inv-switch.sm input:checked + .sw::before { left: 6px; }
   .cl-bill { margin-top: 16px; display: grid; gap: 10px; }
   .cl-bill-h { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
   .cl-bill p { margin: 0; }
   .inv-cl { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px 20px; margin: 10px 0 16px; }
   .inv-switch { display: flex; align-items: center; gap: 12px; cursor: pointer; }
   .inv-switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-  .inv-switch .sw { width: 46px; height: 26px; border: 2px solid var(--ink); position: relative; flex-shrink: 0; background: var(--paper); transition: background .15s; }
-  .inv-switch .sw::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; background: var(--ink); transition: transform .15s, background .15s; }
-  .inv-switch input:checked + .sw { background: var(--ink); }
-  .inv-switch input:checked + .sw::after { transform: translateX(20px); background: var(--paper); }
+  /* off: pale track, grey knob left, „НЕ“; on: green track, white knob right, „ДА“ — readable at a glance */
+  .inv-switch .sw { width: 58px; height: 28px; border: 2px solid var(--muted); border-radius: 999px; position: relative; flex-shrink: 0; background: var(--paper); transition: background .15s, border-color .15s; }
+  .inv-switch .sw::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--muted); transition: transform .15s, background .15s; }
+  .inv-switch .sw::before { content: 'НЕ'; position: absolute; right: 7px; top: 50%; transform: translateY(-50%); font: 700 10px/1 var(--mono, monospace); color: var(--muted); letter-spacing: .04em; }
+  .inv-switch input:checked + .sw { background: var(--ok); border-color: var(--ok); }
+  .inv-switch input:checked + .sw::after { transform: translateX(30px); background: #fff; }
+  .inv-switch input:checked + .sw::before { content: 'ДА'; right: auto; left: 8px; color: #fff; }
+  .inv-switch input:disabled + .sw { opacity: .5; }
   .inv-switch input:focus-visible + .sw { outline: 2px solid var(--accent); outline-offset: 2px; }
   .inv-switch b { display: block; } .inv-switch small { color: var(--muted); }
   .inv-top { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
@@ -1583,7 +1587,7 @@
         </div>
       </button>
       <button class="btn secondary" id="logout-btn">Изход</button>
-      <div class="version">v0.71 — раздел „Фактуриране“ в досието</div>
+      <div class="version">v0.72 — по-ясни превключватели ДА/НЕ</div>
     </div>
   </aside>
 
